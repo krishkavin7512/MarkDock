@@ -63,6 +63,14 @@ Phase 1 is done and was tested in the dev app on the owner's laptop:
 
 **Not yet tested:** real scans of scripts with numeric marks (circled question marks, R/W component marks, totals). The samples available were mostly unmarked. The first thing to do on her laptop: scan 3 to 5 scripts she has marked, compare the marks sheet with her paper totals, and tune the `scriptJob` prompt in `src/main/jobs.ts` if needed. Two-pass scanning through the real feeder is also untested end to end; the pairing logic has unit tests only.
 
+## NEXT: build the redesign (v0.2)
+
+The owner agreed a full UI/UX redesign on 16 Dec 2026. **Build it next, before Phase 2.**
+- Spec: [docs/REDESIGN.md](docs/REDESIGN.md). Decisions D1 to D18, tokens, components, every screen, behaviour and data-model changes, build order, done-when list.
+- Mockup: [docs/mockup/index.html](docs/mockup/index.html). Open it in a browser; the list on the left has all 72 screens and states (setup, classes, new test, marks, scan, check, paper, settings, Claude paused, errors) with sample data.
+- In short: dark only (Vercel palette, Geist fonts), flat with 4px/6px corners and no pills, colour only for status (amber unsure, red error, green done); a Linear-style sidebar (year, New test, Needs checking, classes and their tests, Settings) with no Home page; each test is a workspace with tabs Marks, Scan, Check, Paper; New test is a 4-step window that asks for the question paper and mark scheme up front; per-test grade boundaries; pages filed automatically under each student; unclear filing goes to Check as "Whose pages are these?"; readable PDF folders; no keyboard shortcuts.
+- After building, update docs/HOW-IT-WORKS.md for the new navigation.
+
 ## Roadmap (agreed with the owner)
 
 - **Phase 2**
