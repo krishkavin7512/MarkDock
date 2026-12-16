@@ -1,0 +1,60 @@
+import type { EsclScanRequest, EsclStatus } from '../shared/escl'
+import type { ClaudeStatus, Learning, Library, QueueState, Script, Settings, TestStructure } from '../shared/types'
+import type { ClaudeResult, PageInfo, RosterAnswer, ScriptAnswer, StructureAnswer } from '../shared/ai'
+
+export interface JobImageIn { name: string; data: Uint8Array }
+export interface PickedFile { path: string; name: string; ext: string; bytes: Uint8Array }
+
+export interface MarkDockApi {
+  version: string
+  settings(): Promise<Settings>
+  saveSettings(patch: Partial<Settings>): Promise<Settings>
+
+  claudeStatus(checkSignIn: boolean): Promise<ClaudeStatus>
+  claudeSignIn(): Promise<void>
+  readStructure(qp: JobImageIn[], ms: JobImageIn[]): Promise<ClaudeResult<StructureAnswer>>
+  classifyPages(thumbs: JobImageIn[]): Promise<ClaudeResult<{ pages: PageInfo[] }>>
+  /** pages: how many pages the script has and which of them (1-based) are being sent. */
+  readScript(images: JobImageIn[], sizes: { width: number; height: number }[], structure: TestStructure, notes: string[], pages?: { total: number; sent: number[] }): Promise<ClaudeResult<ScriptAnswer>>
+  readRoster(images: JobImageIn[]): Promise<ClaudeResult<RosterAnswer>>
+  queueState(): Promise<QueueState>
+  resumeQueue(): Promise<void>
+
+  library(): Promise<Library>
+  saveLibrary(l: Library): Promise<void>
+  scripts(testId: string): Promise<Script[]>
+  saveScripts(testId: string, s: Script[]): Promise<void>
+  learning(): Promise<Learning>
+  saveLearning(l: Learning): Promise<void>
+
+  writeFile(testId: string, name: string, data: Uint8Array): Promise<string>
+  readFile(testId: string, name: string): Promise<Uint8Array>
+  removeFiles(testId: string, names: string[]): Promise<void>
+  openFile(testId: string, name: string): Promise<string>
+  showFile(testId: string, name: string): Promise<void>
+  pickFiles(kind: 'papers' | 'images'): Promise<PickedFile[]>
+  pickFolder(current?: string): Promise<string | null>
+
+  buildPdf(testId: string, outName: string, pages: { file: string; width: number; height: number }[], dpi: number): Promise<string>
+  orientation(jpeg: Uint8Array): Promise<{ degrees: number; confidence: number }>
+  ocrText(jpeg: Uint8Array, dpi: number): Promise<string>
+
+  scannerStatus(): Promise<EsclStatus>
+  discoverScanners(): Promise<{ host: string; name: string; model: string }[]>
+  scan(req: EsclScanRequest): Promise<number>
+  cancelScan(): Promise<void>
+
+  exportExcel(testId: string): Promise<string | null>
+  backupNow(): Promise<number>
+  lastBackup(): Promise<number>
+  cloudFolders(): Promise<{ label: string; path: string }[]>
+
+  on(event: 'queue', cb: (q: QueueState) => void): () => void
+  on(event: 'scan-page', cb: (p: { jpeg: Uint8Array; index: number }) => void): () => void
+  on(event: 'scan-waiting', cb: (n: number) => void): () => void
+  on(event: 'backup', cb: (b: { at: number; error?: string }) => void): () => void
+}
+
+declare global {
+  interface Window { markdock: MarkDockApi }
+}

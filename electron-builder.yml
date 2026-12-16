@@ -1,0 +1,30 @@
+appId: in.kavinkrish.markdock
+productName: MarkDock
+copyright: Copyright © 2026 Kavin Krish
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/tessdata
+    to: tessdata
+  - from: build/icon.ico
+    to: icon.ico
+asarUnpack:
+  - node_modules/tesseract.js/**
+  - node_modules/tesseract.js-core/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: MarkDock-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MarkDock
