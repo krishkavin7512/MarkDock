@@ -6,8 +6,8 @@ import type { Learning, Library, QueueState, Script, Settings, TestStructure } f
 import { claudeStatus, findClaude, openSignIn, runClaude, type ClaudeJob, type ClaudeResult, type JobImage } from './claude'
 import { classifyJob, rosterJob, scriptJob, structureJob } from './jobs'
 import {
-  backupNow, findCloudFolders, getLearning, getLibrary, getScripts, getSettings, lastBackupAt, onBackupDone, readTestFile,
-  removeTestFiles, saveLearning, saveLibrary, saveScripts, saveSettings, testFilePath, writeTestFile
+  backupNow, deleteTestFiles, findCloudFolders, getLearning, getLibrary, getScripts, getSettings, lastBackupAt, onBackupDone, placePdfs,
+  readTestFile, removeTestFiles, saveLearning, saveLibrary, saveScripts, saveSettings, testFilePath, writeTestFile
 } from './store'
 import { exportTest } from './excel'
 import { buildPdf, detectOrientation, recognizeText } from './services/pdf'
@@ -15,6 +15,8 @@ import { getScannerStatus, scan } from './scanner/escl-client'
 import { discoverPrinters } from './scanner/discovery'
 
 app.setAppUserModelId(app.isPackaged ? 'in.kavinkrish.markdock' : 'in.kavinkrish.markdock.dev')
+// For trying the app on a copy of a library: MARKDOCK_DATA=<folder> keeps settings (and so the library choice) there.
+if (process.env.MARKDOCK_DATA) app.setPath('userData', process.env.MARKDOCK_DATA)
 if (!app.requestSingleInstanceLock()) app.quit()
 
 let win: BrowserWindow | null = null
@@ -25,11 +27,12 @@ function iconPath(): string {
 }
 
 function createWindow(): BrowserWindow {
-  const dark = nativeTheme.shouldUseDarkColors
+  // Dark only: the window, the title bar and Windows' own controls.
+  nativeTheme.themeSource = 'dark'
   const w = new BrowserWindow({
-    width: 1320, height: 860, minWidth: 1000, minHeight: 640, show: false, title: 'MarkDock', icon: iconPath(),
-    backgroundColor: dark ? '#14181c' : '#f4f6f6', titleBarStyle: 'hidden',
-    titleBarOverlay: { color: dark ? '#14181c' : '#f4f6f6', symbolColor: dark ? '#e6ebee' : '#1a2329', height: 40 },
+    width: 1320, height: 860, minWidth: 1100, minHeight: 680, show: false, title: 'MarkDock', icon: iconPath(),
+    backgroundColor: '#0a0a0a', titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0a0a0a', symbolColor: '#a1a1a1', height: 34 },
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
   w.once('ready-to-show', () => w.show())
@@ -122,6 +125,8 @@ handle('files:write', (_e, testId: string, name: string, data: Uint8Array) => wr
 handle('files:read', (_e, testId: string, name: string) => readTestFile(testId, name))
 handle('files:remove', (_e, testId: string, names: string[]) => removeTestFiles(testId, names))
 handle('files:open', (_e, testId: string, name: string) => shell.openPath(testFilePath(testId, name)))
+handle('pdf:place', (_e, testId: string, items: { id: string; from: string; name: string }[]) => placePdfs(testId, items))
+handle('test:delete', (_e, testId: string) => deleteTestFiles(testId))
 handle('files:show', (_e, testId: string, name: string) => shell.showItemInFolder(testFilePath(testId, name)))
 handle('pick:files', async (_e, kind: 'papers' | 'images') => {
   const filters = kind === 'images'
@@ -163,9 +168,11 @@ handle('export:excel', async (_e, testId: string) => {
   const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), `${cls.name} - ${test.name}.xlsx`.replace(/[\\/:*?"<>|]/g, '-')), filters: [{ name: 'Excel workbook', extensions: ['xlsx'] }] })
   if (r.canceled || !r.filePath) return null
   await exportTest(r.filePath, test, cls, getScripts(testId), getSettings())
-  void shell.openPath(r.filePath)
+  lastExport = r.filePath
   return r.filePath
 })
+let lastExport: string | null = null
+handle('export:open', () => { if (lastExport) void shell.openPath(lastExport) })
 
 handle('backup:now', () => backupNow())
 handle('backup:last', () => lastBackupAt())

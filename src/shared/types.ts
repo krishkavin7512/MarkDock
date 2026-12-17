@@ -56,6 +56,8 @@ export interface Test {
   markScheme?: StoredFile
   structure: TestStructure
   createdAt: number
+  /** This test's own grade boundaries; set from the Settings defaults when the test is made. */
+  gradeBoundaries?: GradeBoundary[]
 }
 
 /** A rectangle on a page image, in that image's pixels. */
@@ -83,9 +85,11 @@ export interface ScriptPage {
 export type ScriptStatus = 'queued' | 'reading' | 'ok' | 'check' | 'error'
 
 export interface Issue {
-  kind: 'name' | 'sum' | 'unreadable' | 'unmarked' | 'structure' | 'limit' | 'other'
+  kind: 'name' | 'sum' | 'unreadable' | 'unmarked' | 'structure' | 'limit' | 'filing' | 'other'
   message: string
   question?: string
+  /** For 'filing': the page (0-based) where a second student's pages seem to start. */
+  page?: number
   resolved?: boolean
 }
 
@@ -130,7 +134,12 @@ export interface Settings {
   setupDone: boolean
   gradeBoundaries: GradeBoundary[]
   currentYearId?: string
+  /** Where she was last, so the app reopens there. */
+  lastView?: LastView
 }
+
+export type TestTab = 'marks' | 'scan' | 'check' | 'paper'
+export interface LastView { kind: 'class' | 'test' | 'needs' | 'settings'; id?: string; tab?: TestTab }
 
 export interface Correction {
   at: number

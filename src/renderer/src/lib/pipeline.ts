@@ -1,5 +1,6 @@
 import { bestStack, duplexCandidates } from '@shared/order'
 import { matchStudent } from '@shared/names'
+import { filingProblem } from '@shared/filing'
 import { applyAnswer, growStructure, learningNotes } from '@shared/reading'
 import type { ClassRoom, Learning, Script, ScriptPage, Test, TestStructure } from '@shared/types'
 import type { ClaudeResult, PageInfo } from '@shared/ai'
@@ -81,10 +82,6 @@ function split(pages: Prepared[]): Prepared[][] {
   return groups.filter((g) => g.some((p) => !p.blank))
 }
 
-/* ------------------------------------------------------------------ reading one student */
-
-const safeName = (s: string): string => s.replace(/[\\/:*?"<>|]/g, '-').trim() || 'Student'
-
 /* ------------------------------------------------------------------ the whole batch */
 
 export interface BatchDeps {
@@ -93,6 +90,8 @@ export interface BatchDeps {
   learning: Learning
   updateScripts: (testId: string, fn: (s: Script[]) => Script[]) => Promise<Script[]>
   saveStructure: (s: TestStructure) => Promise<void>
+  /** Moves each new script's PDF to Scripts\<Year>\<Class>\<Test>\<Student>.pdf. */
+  placePdfs: () => Promise<void>
   onProgress: (p: Progress) => void
 }
 
@@ -127,7 +126,12 @@ export async function processBatch(raw: RawPage[], d: BatchDeps, batchId: string
 
     const sendIdx = stored.map((p, i) => i).filter((i) => !stored[i].blank && (i === 0 || stored[i].redInk >= RED_MIN)).slice(0, MAX_SEND)
     const marked = sendIdx.some((i) => stored[i].redInk >= RED_MIN)
-    if (!marked) {
+    const filing = filingProblem(group.map((p) => ({ kind: p.info?.kind ?? 'answer', printedPage: p.info?.printedPage ?? null, blank: p.blank, studentName: p.info?.studentName ?? null })))
+    if (filing) {
+      // Not sure whose pages these are: she says first, then each student is read (saves her Claude plan too).
+      const named = group.find((p) => p.info?.studentName)?.info?.studentName ?? null
+      script = { ...script, readName: named, status: 'check', issues: [{ kind: 'filing', message: filing.message, page: filing.page }] }
+    } else if (!marked) {
       const m = matchStudent(script.readName, d.cls.students)
       script = { ...script, studentId: m.sure ? m.student!.id : null, status: 'check', issues: [{ kind: 'unmarked', message: 'No marking found on this script. It may not be marked yet.' }] }
     } else {
@@ -145,12 +149,12 @@ export async function processBatch(raw: RawPage[], d: BatchDeps, batchId: string
         script = { ...script, status: 'error', issues: [{ kind: 'other', message: `Claude couldn't read this script: ${res.message} Press Read again on the Scripts tab.` }] }
       }
     }
-    const name = d.cls.students.find((s) => s.id === script.studentId)?.name ?? script.readName ?? `Student ${g + 1}`
-    script.pdf = `scripts/${safeName(name)} (${id.slice(0, 4)}).pdf`
+    script.pdf = `scripts/${id}.pdf`
     await window.markdock.buildPdf(d.test.id, script.pdf, stored, 170)
     if (script.status !== 'ok') toCheck++
     const done = script
     await d.updateScripts(d.test.id, (s) => s.map((x) => (x.id === id ? done : x)))
+    await d.placePdfs()
   }
   d.onProgress({ stage: 'Done', done: groups.length, total: groups.length, message: `${groups.length} student${groups.length === 1 ? '' : 's'} read` })
   return { students: groups.length, toCheck }

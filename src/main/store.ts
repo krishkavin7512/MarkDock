@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, promises as fs, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { isPdfOf, safeName, uniquePdf } from '@shared/files'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DEFAULT_BOUNDARIES } from '@shared/marks'
 import type { Learning, Library, Script, Settings } from '@shared/types'
 
@@ -94,16 +95,104 @@ export async function writeTestFile(testId: string, name: string, data: Uint8Arr
   return path
 }
 
-export async function readTestFile(testId: string, name: string): Promise<Uint8Array> {
-  const path = join(testDir(testId), name)
-  if (relative(testDir(testId), path).startsWith('..')) throw new Error('Bad file name')
-  return new Uint8Array(await fs.readFile(path))
+/**
+ * A file named relative to a test's folder. Script PDFs live in the readable
+ * Scripts folder, so their names climb out of the test folder ("../../Scripts/…");
+ * they may go anywhere inside the library, never outside it.
+ */
+export function testFilePath(testId: string, name: string): string {
+  const path = resolve(testDir(testId), name)
+  const rel = relative(resolve(getSettings().libraryDir), path)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Bad file name')
+  return path
 }
 
-export const testFilePath = (testId: string, name: string): string => join(testDir(testId), name)
+export async function readTestFile(testId: string, name: string): Promise<Uint8Array> {
+  return new Uint8Array(await fs.readFile(testFilePath(testId, name)))
+}
 
 export async function removeTestFiles(testId: string, names: string[]): Promise<void> {
-  for (const n of names) await fs.rm(join(testDir(testId), n), { force: true }).catch(() => undefined)
+  const dirs = new Set<string>()
+  for (const n of names) {
+    const p = testFilePath(testId, n)
+    dirs.add(dirname(p))
+    await fs.rm(p, { force: true }).catch(() => undefined)
+  }
+  for (const d of dirs) await pruneEmpty(d)
+  markChanged()
+}
+
+/* ------------------------------------------------------------------ readable script PDFs */
+
+/** <Library>\Scripts\<Year>\<Class>\<Test>: where a test's script PDFs are kept, one per student. */
+export function readableDir(testId: string): string | null {
+  const l = getLibrary()
+  const t = l.tests.find((x) => x.id === testId)
+  if (!t) return null
+  const c = l.classes.find((x) => x.id === t.classId)
+  const y = l.years.find((x) => x.id === c?.yearId)
+  return lib('Scripts', safeName(y?.name ?? 'Year'), safeName(c?.name ?? 'Class'), safeName(t.name))
+}
+
+/** Removes a folder and its parents while they are empty, stopping at the library folder. */
+async function pruneEmpty(dir: string): Promise<void> {
+  const root = resolve(getSettings().libraryDir)
+  let d = resolve(dir)
+  while (d.length > root.length && d.toLowerCase().startsWith(root.toLowerCase())) {
+    const entries = await fs.readdir(d).catch(() => null)
+    if (!entries || entries.length) return
+    await fs.rmdir(d).catch(() => undefined)
+    d = dirname(d)
+  }
+}
+
+/**
+ * Puts each script's PDF at <readable folder>\<Student>.pdf, with " (2)" for a
+ * second script of the same student. Files already in the right place stay;
+ * the rest move. Returns each script's PDF name relative to the test folder.
+ */
+export async function placePdfs(testId: string, items: { id: string; from: string; name: string }[]): Promise<Record<string, string>> {
+  const dir = readableDir(testId)
+  if (!dir) return {}
+  await fs.mkdir(dir, { recursive: true })
+  const td = testDir(testId)
+  const out: Record<string, string> = {}
+  const relOf = (abs: string): string => relative(td, abs).split(sep).join('/')
+  const list = items.map((it) => ({ ...it, abs: testFilePath(testId, it.from), base: safeName(it.name) }))
+  const taken = new Set<string>()
+  const movers: typeof list = []
+  for (const it of list) {
+    const fits = dirname(it.abs).toLowerCase() === dir.toLowerCase() && isPdfOf(basename(it.abs), it.base)
+    if (fits && !taken.has(basename(it.abs).toLowerCase())) { taken.add(basename(it.abs).toLowerCase()); out[it.id] = relOf(it.abs) } else movers.push(it)
+  }
+  // Files nobody here owns (a PDF she put there herself) are never overwritten.
+  const owned = new Set(list.map((it) => it.abs.toLowerCase()))
+  for (const f of await fs.readdir(dir).catch(() => [] as string[])) if (!owned.has(join(dir, f).toLowerCase())) taken.add(f.toLowerCase())
+  // Move in two steps so two scripts can swap names.
+  const staged: { it: (typeof list)[number]; tmp: string }[] = []
+  for (const it of movers) {
+    if (!existsSync(it.abs)) { out[it.id] = it.from; continue }
+    const tmp = join(dir, `.moving-${it.id}.pdf`)
+    await fs.rename(it.abs, tmp)
+    staged.push({ it, tmp })
+  }
+  const sources = new Set<string>()
+  for (const { it, tmp } of staged) {
+    const name = uniquePdf(it.base, taken)
+    await fs.rename(tmp, join(dir, name))
+    sources.add(dirname(it.abs))
+    out[it.id] = relOf(join(dir, name))
+  }
+  for (const d of sources) await pruneEmpty(d)
+  if (staged.length) markChanged()
+  return out
+}
+
+/** Deletes a test's folder (pages, papers, marks) and its readable PDF folder. */
+export async function deleteTestFiles(testId: string): Promise<void> {
+  const readable = readableDir(testId)
+  await fs.rm(testDir(testId), { recursive: true, force: true })
+  if (readable) { await fs.rm(readable, { recursive: true, force: true }); await pruneEmpty(dirname(readable)) }
   markChanged()
 }
 

@@ -40,7 +40,6 @@ function render(size, layers) {
   return PNG.sync.write(png)
 }
 
-const tile = (bg) => ({ shape: roundRect(0.03, 0.03, 0.94, 0.94, 0.22), color: bg })
 // Distance to a line segment, for strokes (a tick, a ring's pen line).
 const segment = (ax, ay, bx, by, r) => (px, py) => {
   const dx = bx - ax, dy = by - ay
@@ -48,12 +47,12 @@ const segment = (ax, ay, bx, by, r) => (px, py) => {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) - r
 }
 const ring = (x, y, r, w) => (px, py) => Math.abs(Math.hypot(px - x, py - y) - r) - w
-const RED = '#d8343a'
+const RED = '#e5484d'
 // An answer sheet with written lines, a red tick and a circled mark in the margin.
 const glyph = () => [
-  { shape: roundRect(0.2, 0.13, 0.6, 0.74, 0.045), color: '#fbf8f1' },
-  { shape: segment(0.4, 0.13, 0.4, 0.87, 0.006), color: '#e8a3a3' },
-  ...[0.25, 0.35, 0.45, 0.55, 0.65, 0.75].map((y, k) => ({ shape: roundRect(0.45, y, k % 2 ? 0.22 : 0.28, 0.028, 0.014), color: '#9aa5b1' })),
+  { shape: roundRect(0.2, 0.13, 0.6, 0.74, 0.045), color: '#f4f4f4' },
+  { shape: segment(0.4, 0.13, 0.4, 0.87, 0.006), color: '#d0d0d0' },
+  ...[0.25, 0.35, 0.45, 0.55, 0.65, 0.75].map((y, k) => ({ shape: roundRect(0.45, y, k % 2 ? 0.22 : 0.28, 0.028, 0.014), color: '#9a9a9a' })),
   { shape: segment(0.5, 0.47, 0.57, 0.55, 0.03), color: RED },
   { shape: segment(0.57, 0.55, 0.72, 0.35, 0.03), color: RED },
   // a circled 7 in the margin
@@ -64,7 +63,9 @@ const glyph = () => [
 
 mkdirSync('build', { recursive: true })
 mkdirSync('src/renderer/src/assets', { recursive: true })
-const app = [tile('#1d3557'), ...glyph()]
+// Near-black tile with a thin grey edge, so it still shows on a dark taskbar.
+const edge = { shape: roundRect(0.03, 0.03, 0.94, 0.94, 0.22), color: '#3a3a3a' }
+const app = [edge, { shape: roundRect(0.037, 0.037, 0.926, 0.926, 0.213), color: '#0a0a0a' }, ...glyph()]
 writeFileSync('build/icon.png', render(512, app))
 writeFileSync('src/renderer/src/assets/icon.png', render(128, app))
 

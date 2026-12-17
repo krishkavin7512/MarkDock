@@ -1,147 +1,159 @@
 # How MarkDock works, step by step
 
-Every scenario: what to click, what MarkDock does next, and where the result shows up. The flowcharts draw themselves on GitHub. If you only see code blocks, open this file on github.com.
+Every scenario: what to click, what MarkDock does next, and where the result shows up. This describes version 0.2 (the redesign). The flowcharts draw themselves on GitHub. If you only see code blocks, open this file on github.com.
 
 **Contents**
-1. [The screens](#1-the-screens)
-2. [First start: the setup wizard](#2-first-start-the-setup-wizard)
-3. [Classes and students](#3-classes-and-students)
-4. [Making a test and adding the question paper](#4-making-a-test-and-adding-the-question-paper)
+1. [The window](#1-the-window)
+2. [First start: setup](#2-first-start-setup)
+3. [Years, classes and students](#3-years-classes-and-students)
+4. [Making a test](#4-making-a-test)
 5. [Scanning marked scripts](#5-scanning-marked-scripts)
 6. [Importing a scanned PDF instead](#6-importing-a-scanned-pdf-instead)
-7. [What happens to a batch, behind the scenes](#7-what-happens-to-a-batch-behind-the-scenes)
-8. [When something goes wrong during a batch](#8-when-something-goes-wrong-during-a-batch)
+7. [What happens to a pile, behind the scenes](#7-what-happens-to-a-pile-behind-the-scenes)
+8. [When something goes wrong](#8-when-something-goes-wrong)
 9. [Checking what MarkDock was unsure about](#9-checking-what-markdock-was-unsure-about)
-10. [The marks sheet](#10-the-marks-sheet)
-11. [The Scripts tab](#11-the-scripts-tab)
-12. [Exporting to Excel](#12-exporting-to-excel)
-13. [Backup and moving to a new laptop](#13-backup-and-moving-to-a-new-laptop)
-14. [Settings](#14-settings)
-15. [How MarkDock learns her marking](#15-how-markdock-learns-her-marking)
-16. [A new school year](#16-a-new-school-year)
-17. [Quick troubleshooting](#17-quick-troubleshooting)
+10. [Whose pages are these?](#10-whose-pages-are-these)
+11. [The marks sheet](#11-the-marks-sheet)
+12. [The Paper tab](#12-the-paper-tab)
+13. [Exporting to Excel](#13-exporting-to-excel)
+14. [The scripts as PDFs](#14-the-scripts-as-pdfs)
+15. [Backup and moving to a new laptop](#15-backup-and-moving-to-a-new-laptop)
+16. [Settings](#16-settings)
+17. [How MarkDock learns her marking](#17-how-markdock-learns-her-marking)
+18. [Quick troubleshooting](#18-quick-troubleshooting)
 
 ---
 
-## 1. The screens
+## 1. The window
+
+Dark, with one sidebar on the left. There is no home page: MarkDock reopens where she left off.
 
 ```mermaid
 flowchart LR
-  subgraph Window["MarkDock window"]
+  subgraph Side["Sidebar"]
     direction TB
-    T["Title bar: shows what Claude is doing right now,<br/>e.g. Claude: read a script (2 waiting)"]
-    B["Yellow banner under the title bar:<br/>only when Claude is paused"]
-    subgraph Side["Left menu"]
-      H["Home"]
-      L["Library"]
-      S["Scan papers"]
-      C["To check + red count"]
-      G["Settings"]
-    end
+    Y["Year menu: switch year, New year"]
+    N["New test button"]
+    C["Needs checking, with a count"]
+    K["Classes, each opening to its tests.<br/>An amber dot marks a test with scripts to check"]
+    S["Settings"]
+    L["Status line: Claude ready,<br/>or what Claude is doing right now"]
   end
-  H --> H1["Greeting, to-check banner,<br/>recent tests with class average"]
-  L --> L1["Year picker, classes,<br/>Tests tab and Students tab"]
-  L1 --> TP["Test page: Marks sheet, Scripts,<br/>Question paper tabs, Export to Excel"]
-  S --> S1["3 steps: fronts, other sides, MarkDock reads.<br/>Batches list underneath"]
-  C --> C1["One script at a time: pages on the left,<br/>what is unsure and the marks on the right"]
-  G --> G1["Claude, Library and backup,<br/>Scanner, What MarkDock has learned"]
+  C --> NC["Every script to check,<br/>grouped by test, each with Check"]
+  K --> CP["Class page: Tests tab and Students tab"]
+  K --> TP["Test page: tabs Marks, Scan, Check, Paper,<br/>Export to Excel and a More menu"]
+  S --> SP["Settings page in sections"]
 ```
 
-Messages pop up as small notes at the bottom of the window (for example "Exported to Excel"). When Claude has to stop for a while, Windows also shows a notification, so she sees it even when MarkDock is minimised.
+- **Colour means something only when it is needed:** amber is "please check", red is "couldn't do it", green is "done or working".
+- **Small notes** pop up at the bottom right (for example "Unit test 3 created"). Error notes stay until she clicks them.
+- **When Claude has to stop** (usage limit or signed out), an amber bar appears across the top of the page, and Windows shows a notification too.
 
 ---
 
-## 2. First start: the setup wizard
+## 2. First start: setup
 
-It shows once, the first time MarkDock opens. Everything in it can be changed later in **Settings** or the **Library**.
+It shows once, the first time MarkDock opens. Seven steps along the top. Everything can be changed later in Settings or the sidebar.
 
 ```mermaid
 flowchart TD
-  A["Open MarkDock for the first time"] --> W["Step 1 Welcome: press Next"]
-  W --> CL{"Step 2 Claude:<br/>MarkDock looks for Claude Code"}
-  CL -->|"Found and signed in"| CLok["Green tick with the version"] --> N1["Next"]
-  CL -->|"Not installed"| GI["Press Get Claude Code,<br/>install it, then Check again"] --> CL
-  CL -->|"Installed, signed out"| SI["Press Sign in to Claude:<br/>a window opens, sign in with the<br/>Claude Pro account, then Check again"] --> CL
-  CL -->|"Want to do it later"| CA["Continue anyway<br/>(reading waits until she signs in)"] --> N1
-  N1 --> SC{"Step 3 Scanner:<br/>MarkDock tries the printer address"}
-  SC -->|"Reached"| SCok["Shows the printer and whether<br/>paper is in the feeder"] --> N2["Next"]
-  SC -->|"Not reached"| FP["Press Find printer, or type its address,<br/>then Check again. Printer must be on<br/>and on the same Wi-Fi"] --> SC
-  N2 --> F["Step 4 Folders:<br/>Library folder (default Documents, MarkDock Library)<br/>Backup folder: press Use Google Drive / Use OneDrive"]
-  F --> Y["Step 5 Year and classes:<br/>academic year, class names,<br/>paste each class list (one student per line)"]
-  Y --> GR["Step 6 Grade boundaries:<br/>percent needed for each grade"]
-  GR --> D["Step 7 All set: press Start using MarkDock"]
-  D --> HOME["Home screen"]
+  A["Open MarkDock for the first time"] --> W["1 Welcome: what is needed. Press Start"]
+  W --> CL{"2 Claude: MarkDock looks for Claude Code"}
+  CL -->|"Found and signed in"| CLok["Green dot with the version"] --> N1["Continue"]
+  CL -->|"Not installed"| GI["Press Get Claude Code, install it,<br/>then Check again"] --> CL
+  CL -->|"Installed, signed out"| SI["Press Sign in to Claude:<br/>a window opens, she signs in herself,<br/>then Check again"] --> CL
+  CL -->|"Later"| CA["Continue anyway:<br/>reading waits until she signs in"] --> N1
+  N1 --> SC{"3 Scanner: MarkDock asks the printer"}
+  SC -->|"Answered"| SCok["Green dot, and whether paper<br/>is in the feeder"] --> N2["Continue"]
+  SC -->|"No answer"| FP["Check the printer is on and on the same Wi-Fi.<br/>Find printer searches the network.<br/>Or Skip for now and import PDFs"] --> SC
+  N2 --> F["4 Folders: the library folder,<br/>and a backup folder: Google Drive, OneDrive or Choose"]
+  F --> Y["5 Year and classes: the academic year,<br/>a class name and its pasted list. Add class for more"]
+  Y --> GR["6 Grade boundaries: the lowest percent for each grade"]
+  GR --> D["7 Done: a summary of what is set up.<br/>Start using MarkDock"]
+  D --> CLS["The first class opens"]
 ```
 
 ---
 
-## 3. Classes and students
+## 3. Years, classes and students
 
 ```mermaid
 flowchart TD
-  L["Library"] --> YR["Pick the year at the top<br/>(New year makes another)"]
-  YR --> AC["Add class: type a name, press Add"]
-  AC --> CLS["Click the class"]
+  YR["Sidebar, year menu"] --> NY["New year: type e.g. 2027-28.<br/>Last year's classes and tests stay under last year"]
+  PLUS["Sidebar, the plus next to Classes"] --> AC["Add class: type a name"]
+  AC --> CLS["The class page opens"]
+  CLS --> MORE["More menu: Rename class, Delete class<br/>(asks first, says how many tests and scripts go with it)"]
   CLS --> ST["Students tab"]
-  ST --> P1["Paste a list: one per line.<br/>Roll numbers before or after the name,<br/>Excel columns and numbered lists all work"]
-  ST --> P2["From a photo or PDF of the register:<br/>Claude reads the names, she checks the list"]
-  ST --> P3["Edit a roll number or name in the table,<br/>or remove a student"]
-  P1 --> LIST["Students table: roll, name,<br/>other spellings (aliases)"]
+  ST --> P1["Paste a list: one per line. Roll numbers before<br/>or after the name, Excel columns and numbered lists all work"]
+  ST --> P2["From a photo of the register: pick a photo or PDF,<br/>Claude reads the names, she ticks and fixes them, then adds"]
+  ST --> P3["Edit a roll number or name, or remove a student"]
+  P1 --> LIST["Students table: roll, name, other spellings"]
   P2 --> LIST
   P3 --> LIST
 ```
 
-**Other spellings.** Students write their names differently ("M.V. Meenakshi", "Meenakshi M V"). MarkDock matches names loosely. When she picks the right student for a script by hand, the spelling on that script is saved as an alias, so next time it matches by itself.
+**Other spellings.** Students write their names differently ("M.V. Anika", "Anika M V"). MarkDock matches names loosely. When she picks the right student for a script herself, the spelling on that script is saved, so next time it matches by itself.
 
 ---
 
-## 4. Making a test and adding the question paper
+## 4. Making a test
 
-The question paper and mark scheme tell MarkDock the questions, their parts and their maximum marks. It works without them, but it is more accurate with them.
+**New test** asks for everything up front, in a window with four steps. The question paper and mark scheme are optional, but marks are read more accurately with them.
 
 ```mermaid
 flowchart TD
-  A["Library, click the class, Tests tab"] --> B["New test: name e.g. November mock, Paper 2, and date.<br/>Press Create test"]
-  B --> TP["The test page opens"]
-  TP --> QP["Question paper tab"]
-  QP --> ADD["Press Add next to Question paper,<br/>and next to Mark scheme:<br/>pick a PDF, or photos of the pages"]
-  ADD --> RD["Press Read the questions and marks with Claude"]
-  RD --> WAIT["Title bar: Claude: read the question paper"]
-  WAIT --> TBL["Note: Found N questions. Check them below, then confirm.<br/>A table appears: question, parts, maximum marks,<br/>which ones are essays"]
-  TBL --> ED{"Anything wrong?"}
-  ED -->|"Yes"| FIX["Edit the table. Parts are typed like 1a: 2, 1b: 3.<br/>Writing parts such as R and W or C and S<br/>are parts too. Undo changes puts it back"]
-  FIX --> CONF
-  ED -->|"No"| CONF["Press Confirm questions and marks"]
-  CONF --> DONE["Note: Questions confirmed.<br/>The marks sheet columns now follow the paper"]
-  TP -.->|"No paper added"| NOQ["Scan page shows a yellow note:<br/>This test has no question paper yet. Add it.<br/>Scanning still works: MarkDock learns the<br/>questions from what she wrote on the scripts"]
+  A["New test, in the sidebar or on a class page"] --> D["1 Details: class, date, test name,<br/>paper code if she has one. Next"]
+  D --> QP{"2 Question paper"}
+  QP -->|"Has it"| QA["Drop the PDF or photos in the box,<br/>or Choose files. Thumbnails show. Next"]
+  QP -->|"Hasn't"| QS["I don't have it: the step is marked skipped"]
+  QA --> MS{"3 Mark scheme"}
+  QS --> MS
+  MS -->|"Has it"| MA["Drop or choose it. Next"]
+  MS -->|"Hasn't"| MSK["I don't have it. MarkDock takes the<br/>maximum marks from the question paper"]
+  MA --> R{"4 Questions and marks"}
+  MSK --> R
+  R -->|"No papers at all"| NP["A note: the questions are learned from<br/>the first scripts. Grade boundaries. Create test"]
+  R -->|"Papers added"| RD["Claude reads them by itself,<br/>about a minute"]
+  RD --> REV["A table: each question, its parts,<br/>maximum marks, which are essays.<br/>She fixes anything wrong"]
+  REV --> GB["Grade boundaries for this test:<br/>from Settings unless she changes them"]
+  GB --> CR["Create test"]
+  RD -->|"Doesn't want to wait"| LATER["Confirm later: the test is made now,<br/>Claude finishes reading in the background,<br/>the Paper tab shows Confirm until she checks"]
+  RD -->|"Claude couldn't read them"| FAIL["Red note: Try again,<br/>or Enter them myself"]
+  RD -->|"Claude is paused"| PAUSE["Amber note with the time it carries on.<br/>Confirm later"]
+  CR --> SCAN["The test opens on its Scan tab"]
+  NP --> SCAN
+  LATER --> SCAN
 ```
+
+Closing the window before Create test throws everything away, papers included.
 
 ---
 
 ## 5. Scanning marked scripts
 
-The Canon G4780 feeder holds 35 sheets and scans one side at a time. So a double-sided pile goes through twice. Put in **whole students only**: never split one student's sheets across two piles.
+On the test's **Scan** tab. The Canon G4780 feeder holds 35 sheets and scans one side at a time, so a double-sided pile goes through twice. Put in **whole students only**: never split one student's sheets across two piles.
 
 ```mermaid
 flowchart TD
-  A["Scan papers"] --> T["Pick the test at the top right"]
-  T --> F{"Paper in the feeder?<br/>(checked every 3 seconds)"}
-  F -->|"No"| E["Red note: No paper in the feeder.<br/>Scan button is greyed out"] --> F
-  F -->|"Printer unreachable"| UR["Red note: Can't reach the scanner.<br/>Turn the printer on, check Wi-Fi,<br/>or fix the address in Settings"]
-  F -->|"Yes"| S1["Step 1: scripts face up, top edge first.<br/>Press Scan"]
-  S1 --> P1["Scanning... 12 pages<br/>(Stop is there if something jams)"]
-  P1 --> Q{"Do the scripts have writing<br/>on the back of the sheets?"}
-  Q -->|"Yes"| FL["Step 2 lights up with an animation<br/>showing how to turn the pile around"]
-  FL --> S2["Put the pile back as shown,<br/>press Scan the other sides"]
-  S2 --> P2["Scanning... 9 of 12"]
-  P2 --> BATCH
-  Q -->|"No"| ONE["Press Only one side has writing"] --> BATCH
-  BATCH["Step 3: a new line appears under Batches:<br/>test name, pages, and what is happening now"]
-  BATCH --> NEXT["She can load the next pile and scan again<br/>straight away. Batches are read one after another"]
-  BATCH --> RES["When done: N students read, M to check.<br/>Marks button opens the marks sheet"]
+  A["Test page, Scan tab"] --> F{"Scanner line:<br/>checked every 3 seconds"}
+  F -->|"No paper in the feeder"| E["Red: No paper in the feeder.<br/>Scan fronts is greyed out"] --> F
+  F -->|"Printer doesn't answer"| UR["Red: Can't reach the scanner.<br/>Printer on, same Wi-Fi, or fix it in Settings"]
+  F -->|"Scanner busy with another test"| BUSY["Amber note: finish that pile first"]
+  F -->|"Paper in the feeder"| S1["Step 1: scripts face up, top edge first.<br/>Scan fronts"]
+  S1 --> P1["Scanning, with a page count. Stop if it jams"]
+  P1 --> Q{"Writing on the back of the sheets?"}
+  Q -->|"Yes"| FL["Step 2 lights up with an animation<br/>of how to turn the pile round"]
+  FL --> S2["Put the pile back as shown, Scan backs"]
+  Q -->|"No"| ONE["Only one side has writing"]
+  S2 --> B3
+  ONE --> B3["Step 3: MarkDock files them.<br/>A new pile appears under Batches"]
+  B3 --> NEXT["She can scan the next pile straight away.<br/>Piles are read one after another"]
+  B3 --> DONE["When done: a note, e.g. 12 students filed, 2 to check"]
 ```
 
-**Blank backs are fine.** MarkDock spots empty pages and skips them. **Pages in the wrong order or upside down are fine too.** MarkDock puts them in order from the printed page numbers and turns upside-down pages round.
+**Under Batches**, each pile opens to one row per student: the name (or "Unknown student" and what was written), how many pages, small page pictures, and on the right the total, or an amber reason such as "No marking found" that opens Check. Blank backs are skipped. Pages in the wrong order or upside down are fine: MarkDock sorts them by the printed page numbers and turns them round.
+
+The scanning keeps going while she looks at other tests or pages. The sidebar status line says what is happening, e.g. "Reading 3 of 12 · Grade 10 A".
 
 ---
 
@@ -151,194 +163,217 @@ For scripts scanned elsewhere (a phone scanner app, the school copier).
 
 ```mermaid
 flowchart TD
-  A["Scan papers, step 3 card"] --> B["Press Import a scanned PDF"]
+  A["Scan tab"] --> B["Import a scanned PDF"]
   B --> C["Pick one or more PDFs or photos"]
-  C --> D["Opening the file name...<br/>(the PDF is turned into page images)"]
-  D --> E["A new line under Batches,<br/>then exactly as a scanned batch"]
+  C --> D["Turning the PDF into pages"]
+  D --> E["A new pile under Batches,<br/>then exactly as a scanned pile"]
 ```
 
-A PDF is treated as one pass, already in page order. If the whole pile went in back to front, MarkDock notices (each student's name page would come last) and turns the order round.
+A PDF counts as one pass, already in page order. If the whole pile went in back to front, MarkDock notices (each student's name page would come last) and turns the order round.
 
 ---
 
-## 7. What happens to a batch, behind the scenes
+## 7. What happens to a pile, behind the scenes
 
 ```mermaid
 flowchart TD
-  R["Raw pages"] --> K["Kept in the library first:<br/>batches folder, so nothing needs rescanning"]
+  R["Raw pages"] --> K["Kept in the library first,<br/>so nothing needs rescanning"]
   K --> BL["On the laptop: find blank pages<br/>and pages with red ink"]
-  BL --> CF["Claude looks at small copies, 40 at a time:<br/>which page starts a new student, the name,<br/>printed page number, upside down?<br/>Batch line: Sorting pages into students"]
+  BL --> CF["Claude looks at small copies, 40 at a time:<br/>which page starts a student, the name,<br/>the printed page number, upside down?<br/>Status: Sorting pages"]
   CF --> ROT["Turn upside-down pages round"]
-  ROT --> ORD["Put pages in order: fronts and backs interleaved,<br/>or a reversed pile turned round"]
+  ROT --> ORD["Put pages in order: fronts and backs<br/>interleaved, or a reversed pile turned round"]
   ORD --> SPL["Split into students at each first page"]
-  SPL --> PER["For each student:<br/>Batch line: Reading marks, Student 3 of 14"]
-  PER --> MK{"Any red ink<br/>on the script?"}
-  MK -->|"No"| UNM["Saved as To check:<br/>No marking found on this script"]
-  MK -->|"Yes"| SEND["Send the first page and the marked pages<br/>(max 14) to Claude, plus what it has learned"]
-  SEND --> ANS["Claude answers: name, every mark with where it is<br/>on the page, how sure it is, her written comments,<br/>a short summary, anything odd"]
-  ANS --> CHK["MarkDock: matches the name to the class list,<br/>adds up parts and questions, compares with<br/>the totals she wrote"]
-  CHK --> OK{"Everything sure<br/>and adding up?"}
-  OK -->|"Yes"| DONE["Done: row in the marks sheet"]
-  OK -->|"No"| TC["To check: row in the marks sheet<br/>with amber cells, and in the To check list"]
-  DONE --> PDF["A PDF of the student's script is saved"]
+  SPL --> FIL{"Do the pages clearly belong<br/>to one student?"}
+  FIL -->|"No: no name page, page numbers<br/>start again, or a second name"| WH["To check: Whose pages are these?<br/>Not read until she files them"]
+  FIL -->|"Yes"| PER["Status: Reading 3 of 12"]
+  PER --> MK{"Any red ink?"}
+  MK -->|"No"| UNM["To check: No marking found"]
+  MK -->|"Yes"| SEND["Send the name page and the marked pages<br/>(at most 14) to Claude, with what it has learned"]
+  SEND --> ANS["Claude answers: name, every mark and where<br/>it is on the page, how sure it is,<br/>her written comments, anything odd"]
+  ANS --> CHK["MarkDock matches the name to the class list,<br/>adds up parts and questions, compares<br/>with the totals she wrote"]
+  CHK --> OK{"Sure, and it adds up?"}
+  OK -->|"Yes"| DONE["Done: a row in the marks sheet"]
+  OK -->|"No"| TC["To check: amber cells in the marks sheet,<br/>listed on the Check tab"]
+  DONE --> PDF["The student's PDF is saved under their name"]
   TC --> PDF
 ```
 
-Only the marked pages go to Claude, which keeps her Claude Pro usage low. Pages stay on the laptop otherwise.
+Only the marked pages go to Claude, which keeps her Claude usage low. Everything else stays on the laptop.
 
 ---
 
-## 8. When something goes wrong during a batch
+## 8. When something goes wrong
 
 ```mermaid
 flowchart TD
-  X["A Claude job fails"] --> W{"Why?"}
-  W -->|"Usage limit reached"| LIM["Yellow banner: Claude is paused.<br/>It carries on by itself at 4:30 pm.<br/>Windows notification too"]
-  LIM --> AUTO["Waits, then continues where it stopped.<br/>Try now retries early"]
-  W -->|"Signed out of Claude"| AU["Yellow banner with Sign in to Claude.<br/>Windows notification"]
-  AU --> SIGN["Press Sign in to Claude, sign in,<br/>then press Resume"] --> CONT["Continues where it stopped"]
-  W -->|"One student's script failed"| ONE["That script: status Error, in To check:<br/>Claude couldn't read this script.<br/>The rest of the batch carries on"]
-  ONE --> RA["Press Read again on the To check page<br/>or the Scripts tab"]
-  W -->|"The whole batch stopped"| ALL["Batch line: Stopped: reason.<br/>The scanned pages are kept"]
-  ALL --> TA["Fix the cause, press Try again.<br/>No rescanning needed"]
-  W -->|"No pages came through"| NP["Note: No pages came through.<br/>Check the papers are pushed into the feeder"]
+  X["A Claude job can't finish"] --> W{"Why?"}
+  W -->|"Usage limit reached"| LIM["Amber bar: Claude has paused.<br/>It carries on by itself at 4:30 PM.<br/>Nothing is lost. Windows notification too"]
+  LIM --> AUTO["Waits, then carries on where it stopped.<br/>Try now retries early"]
+  W -->|"Signed out of Claude"| AU["Amber bar: Signed out of Claude.<br/>Sign in and Resume"]
+  AU --> SIGN["Sign in, sign in in the window that opens,<br/>then Resume"] --> CONT["Carries on where it stopped"]
+  W -->|"One student's script failed"| ONE["That student: Couldn't read, in red.<br/>The rest of the pile carries on"]
+  ONE --> RA["Check tab: Read again"]
+  W -->|"The whole pile stopped"| ALL["The pile says what went wrong.<br/>The scanned pages are kept"]
+  ALL --> TA["Fix the cause, Try again.<br/>No rescanning, no duplicate students"]
 ```
-
-Nothing is lost while paused: jobs wait in line and the title bar shows how many are waiting.
 
 ---
 
 ## 9. Checking what MarkDock was unsure about
 
-She only looks at what MarkDock flags. The red number next to **To check** counts them.
+She only looks at what MarkDock flags. **Needs checking** in the sidebar counts them across all tests; each test's **Check** tab has its own.
 
 ```mermaid
 flowchart TD
-  A["Click To check, or Check now on Home"] --> P["One script at a time.<br/>Left: its pages, with an outline round the mark in question.<br/>Right: what is unsure, the student, the marks"]
+  A["Needs checking in the sidebar, then Check,<br/>or a test's Check tab"] --> P["Left: the scripts to check, oldest first.<br/>Middle: the pages, with a box round the mark in question.<br/>Right: what to fix"]
   P --> WHY{"What does it say?"}
-  WHY -->|"Name not matched"| N["Pick the right student from the list.<br/>The spelling is remembered for next time"]
-  WHY -->|"Parts don't add up / total differs"| S["Look at the outlined marks and fix the wrong one<br/>in the marks grid, or type the written total"]
-  WHY -->|"A mark was hard to read"| U["Read it on the page, type the right number"]
-  WHY -->|"No marking found"| UM["Not marked yet, or her marks are in another colour.<br/>Type the marks by hand, or mark it and scan again"]
-  WHY -->|"Claude's own note,<br/>e.g. a page seems missing"| O["Read the note, check the pages,<br/>fix anything needed"]
+  WHY -->|"Name not found in the class list"| N["Pick the student: the best match is marked.<br/>The spelling is remembered"]
+  WHY -->|"Q3 doesn't add up"| S["Fix the misread part or the written total<br/>right there"]
+  WHY -->|"A mark is hard to read"| U["Read it on the page, type the number"]
+  WHY -->|"No marking found"| UM["Type the marks, or Remove from this test"]
+  WHY -->|"Claude couldn't read this script"| ER["Read again"]
+  WHY -->|"Claude's note"| O["Read the note, check the pages"]
+  WHY -->|"Whose pages are these?"| WP["See section 10"]
   N --> FIN
   S --> FIN
   U --> FIN
   UM --> FIN
   O --> FIN
   FIN{"Happy with it?"}
-  FIN -->|"Yes"| LR["Press Looks right: script is Done and<br/>leaves the list. Next one shows"]
-  FIN -->|"Want Claude to try again"| RA["Press Read again: re-sends the pages,<br/>using anything it has learned since"]
-  FIN -->|"Want to see the whole class"| MS["Press Open marks sheet"]
-  P --> NAV["Arrows at the top right:<br/>previous / next script"]
+  FIN -->|"Yes"| LR["Looks right: it leaves the list,<br/>the next one shows"]
+  FIN -->|"Let Claude try again"| RA["Read again: sends the pages again,<br/>with anything learned since"]
+  FIN -->|"See the whole class"| MS["Open in Marks"]
 ```
 
 ---
 
-## 10. The marks sheet
+## 10. Whose pages are these?
 
-On the test page, **Marks sheet** tab. It fills in live while a batch is being read.
+When a group of pages has no name page, its page numbers start again part-way, or a second name appears, MarkDock doesn't guess. It doesn't read the pages and asks her on the Check tab.
 
 ```mermaid
 flowchart TD
-  A["Test page, Marks sheet tab"] --> G["One row per student. Columns per question:<br/>its parts, the question mark, her remarks.<br/>Then Total, %, Grade, Rank, Overall remarks.<br/>Class average along the bottom"]
-  G --> CL["Click a cell"] --> DR["A side panel opens with the page,<br/>the mark outlined where it was found"]
-  G --> ED["Double-click, press Enter,<br/>or just type a number"] --> SAVE["The cell turns teal (typed by her).<br/>Totals, %, grade and rank update at once"]
-  SAVE --> LEARN["If it corrected Claude's reading,<br/>MarkDock remembers the correction"]
-  G --> COL["Amber cells: Claude was not sure.<br/>Teal cells: typed by her.<br/>Plain: read with confidence"]
+  A["Check tab: Whose pages are these?<br/>All the pages in a row"] --> Q{"How many students?"}
+  Q -->|"One student"| ONE["Pick the student"]
+  Q -->|"Two students"| TWO["Click the page where the second student starts,<br/>then pick both students"]
+  ONE --> F["File these pages"]
+  TWO --> F
+  F --> R["Claude reads each student's pages.<br/>The rows appear in the marks sheet"]
 ```
-
-**How the question mark is worked out:** the total she wrote for the question if there is one, otherwise the sum of its parts. **Paper total:** the sum of question marks. If she wrote a total on the script and it differs, the script goes to To check.
 
 ---
 
-## 11. The Scripts tab
+## 11. The marks sheet
+
+The test's **Marks** tab. It fills in live while a pile is being read.
 
 ```mermaid
 flowchart TD
-  A["Test page, Scripts tab"] --> L["Every script: student, pages, status<br/>(Done, To check, Error)"]
-  L --> AS["Student drop-down: assign or change who it belongs to"]
-  L --> PG["Pages: see the whole script"]
-  L --> OP["Open the PDF: the script as one PDF file"]
-  L --> RA["Read again with Claude"]
-  L --> DEL["Delete this script: asks first,<br/>removes it and its marks"]
+  A["Test page, Marks tab"] --> G["One row per student. For each question:<br/>its parts and the question mark.<br/>Then Total, %, Grade, Rank.<br/>Class average along the bottom"]
+  G --> RM["Show remarks adds her comments<br/>for each question and overall"]
+  G --> CL["Click a name or a mark"] --> DR["A panel opens: the page with the mark boxed,<br/>every mark and remark, Read again, Open PDF,<br/>change the student, delete the script"]
+  G --> ED["Double-click a mark, press Enter,<br/>or just type a number"] --> SAVE["The mark turns white: typed by her.<br/>Total, %, grade and rank update at once"]
+  SAVE --> LEARN["If it corrected Claude,<br/>MarkDock remembers the correction"]
+  G --> COL["Grey: read by Claude. White: typed by her.<br/>Amber: unsure. Grey bars: still being read"]
 ```
+
+**Question mark:** the total she wrote for the question if there is one, otherwise the sum of its parts. **Paper total:** the sum of the question marks. If she wrote a total on the script and it differs, the script goes to Check.
 
 ---
 
-## 12. Exporting to Excel
+## 12. The Paper tab
+
+```mermaid
+flowchart TD
+  A["Test page, Paper tab"] --> P["Papers: the question paper and mark scheme.<br/>Open, Replace, or Add"]
+  A --> Q["Questions and marks: the table of questions,<br/>parts and maximum marks"]
+  Q --> CF{"Read by Claude but not confirmed?"}
+  CF -->|"Yes"| CO["Amber Confirm tag on the tab.<br/>Check the table, then Confirm"]
+  Q --> ED["Edit: change, add or remove questions.<br/>Parts are typed like 1a: 2, 1b: 3. Save or Cancel"]
+  Q --> RE["Read again from the paper"]
+  A --> GB["Grade boundaries for this test.<br/>Use the defaults from Settings puts them back"]
+```
+
+Without a question paper, the questions are learned from the scripts: each script Claude reads adds any new questions and parts it finds.
+
+---
+
+## 13. Exporting to Excel
 
 ```mermaid
 flowchart LR
-  A["Test page"] --> B["Press Export to Excel"] --> C["Choose where to save.<br/>Default: Documents, Class - Test.xlsx"] --> D["The file opens in Excel:<br/>the same sheet with formulas,<br/>grades and class statistics"]
+  A["Test page"] --> B["Export to Excel"] --> C["Choose where to save.<br/>Default: Documents, Class - Test.xlsx"] --> D["A note with Open:<br/>the same sheet with formulas,<br/>grades and class statistics"]
 ```
 
-The marks sheet in MarkDock stays the main copy. Exporting again any time makes a fresh file.
+The marks sheet in MarkDock stays the main copy. Exporting again makes a fresh file.
 
 ---
 
-## 13. Backup and moving to a new laptop
+## 14. The scripts as PDFs
+
+Every student's script is also saved as a PDF she can open, print or send, in a folder she can browse herself:
+
+```
+MarkDock Library\Scripts\2026-27\Grade 10 A\November mock\Anika Ravi.pdf
+```
+
+Renaming a student, a class or a test renames the files and folders too. Unmatched scripts are called "Unknown student (a1b2).pdf" until she picks the student. **Open PDF** in the marks sheet panel opens one.
+
+---
+
+## 15. Backup and moving to a new laptop
 
 ```mermaid
 flowchart TD
-  A["Any change: scan, edit, new test"] --> B["One minute later MarkDock copies<br/>new and changed files to the backup folder:<br/>Google Drive or OneDrive, MarkDock Backup"]
+  A["Any change: scan, edit, new test"] --> B["A minute later MarkDock copies new and changed<br/>files to the backup folder, MarkDock Backup,<br/>in Google Drive or OneDrive"]
   S["Settings, Back up now"] --> B
   B --> C["Drive or OneDrive syncs it to the cloud"]
-  C --> NEW["New laptop: install MarkDock and Claude Code,<br/>let Drive or OneDrive sync, then in Settings<br/>set the Library folder to the MarkDock Backup folder<br/>(or copy it to Documents first)"]
+  C --> NEW["New laptop: install MarkDock and Claude Code,<br/>let Drive or OneDrive sync, then in Settings<br/>change the Library folder to MarkDock Backup<br/>(or copy it to Documents first)"]
 ```
 
-Everything lives in one folder (the Library folder), so copying that folder is a complete backup.
+Everything lives in one folder (the library folder), so copying that folder is a complete backup.
 
 ---
 
-## 14. Settings
+## 16. Settings
 
 ```mermaid
 flowchart TD
-  A["Settings"] --> C["Claude: Check Claude, Sign in again,<br/>Model for reading scripts:<br/>default, Sonnet (lighter on usage) or Opus (most careful)"]
-  A --> L["Library and backup: Library folder,<br/>Backup folder, Back up now"]
-  A --> S["Scanner: Printer address, Find printer"]
-  A --> W["What MarkDock has learned:<br/>corrections it remembers, and notes she adds<br/>e.g. I write the question total in a circle"]
+  A["Settings"] --> C["Claude: status, Check again, Sign in.<br/>Model: Default, Sonnet (lighter on usage)<br/>or Opus (most careful)"]
+  A --> L["Library and backup: change the folders,<br/>Back up now, when it last backed up"]
+  A --> S["Scanner: printer address, Find printer,<br/>whether the printer answers"]
+  A --> G["Default grade boundaries for new tests"]
+  A --> W["What MarkDock has learned:<br/>the corrections it remembers, and notes she adds"]
 ```
 
-Changing the Library folder asks first: the old library stays where it is, and MarkDock opens (or starts) the one in the new folder.
+Changing the library folder asks first: the old library stays where it is, and MarkDock opens (or starts) the one in the new folder.
 
 ---
 
-## 15. How MarkDock learns her marking
+## 17. How MarkDock learns her marking
 
 ```mermaid
 flowchart LR
   A["She corrects a mark Claude misread,<br/>e.g. Claude read 7, she typed 1"] --> B["Saved as a correction"]
   N["She adds a note in Settings,<br/>e.g. I write R and W marks on essays"] --> B
-  B --> C["The most common corrections and her notes<br/>are sent with every script Claude reads next"]
-  C --> D["Fewer amber cells over time"]
-```
-
-The questions learn too: if a test has no confirmed question paper, each script Claude reads adds any new questions and parts it found to the test.
-
----
-
-## 16. A new school year
-
-```mermaid
-flowchart LR
-  A["Library"] --> B["New year, e.g. 2027-28"] --> C["Add the new classes<br/>and paste their lists"] --> D["Last year's classes and tests<br/>stay under last year"]
+  B --> C["The most common corrections and her notes<br/>go with every script Claude reads next"]
+  C --> D["Fewer amber marks over time"]
 ```
 
 ---
 
-## 17. Quick troubleshooting
+## 18. Quick troubleshooting
 
 | What she sees | Where | What to do |
 |---|---|---|
-| Claude is paused, carries on at a time | Yellow banner | Nothing: it resumes by itself. **Try now** retries early |
-| Claude is paused, sign in | Yellow banner | **Sign in to Claude**, sign in, then **Resume** |
-| No paper in the feeder | Scan page, red | Push the pile fully into the feeder |
-| Can't reach the scanner | Scan page, red | Printer on, same Wi-Fi; **Settings > Find printer** |
-| Stopped: ... The scanned pages are kept | Batch line | Fix the cause, **Try again** |
-| No marking found on this script | To check | Not marked yet, or not red ink: type marks by hand |
-| The parts add up to X, but Y is written | To check | Fix the misread mark or the written total |
-| Name not matched | To check | Pick the student; the spelling is remembered |
-| Claude Code not found | Setup / Settings | Install Claude Code, **Check again** |
-| Lots of amber cells | Marks sheet | Add the question paper and confirm it; add notes in Settings |
+| Claude has paused, carries on at a time | Amber bar | Nothing: it carries on by itself. **Try now** retries early |
+| Signed out of Claude | Amber bar | **Sign in**, sign in, then **Resume** |
+| No paper in the feeder | Scan tab | Push the pile fully into the feeder |
+| Can't reach the scanner | Scan tab | Printer on, same Wi-Fi; **Settings, Find printer** |
+| A pile says it stopped | Scan tab, Batches | Fix the cause, **Try again** (pages are kept) |
+| Whose pages are these? | Check tab | Pick the student, or two students and where the second starts |
+| No marking found | Check tab | Not marked yet, or not in red: type the marks or remove it |
+| Q3 doesn't add up | Check tab | Fix the misread mark or the written total |
+| Name not found in the class list | Check tab | Pick the student; the spelling is remembered |
+| Claude Code not found | Sidebar status, Settings | Install Claude Code, **Check again** |
+| Lots of amber marks | Marks tab | Add the question paper and confirm it; add notes in Settings |

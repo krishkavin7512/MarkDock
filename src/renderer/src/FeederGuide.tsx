@@ -88,8 +88,8 @@ function Sheet({ label }: { label: boolean }): React.JSX.Element {
           {Array.from({ length: 10 }, (_, i) => (
             <rect key={i} x={SL / 2 - 72 - i * 20} y={-SW / 2 + 24} width={7} height={i % 4 === 3 ? 92 : 162} rx={3} fill="#cdd3d7" />
           ))}
-          <path d={`M ${SL / 2 - 8} 0 l -26 -19 v 11 h -30 v 16 h 30 v 11 z`} fill="var(--accent)" />
-          <text x={-32} y={-(SL / 2 - 66)} transform="rotate(90)" fontSize={22} fontWeight={800} fill="var(--accent)" letterSpacing={1}>TOP</text>
+          <path d={`M ${SL / 2 - 8} 0 l -26 -19 v 11 h -30 v 16 h 30 v 11 z`} fill="#333333" />
+          <text x={-32} y={-(SL / 2 - 66)} transform="rotate(90)" fontSize={22} fontWeight={800} fill="#333333" letterSpacing={1}>TOP</text>
         </>
       )}
     </g>
@@ -220,7 +220,7 @@ export function FeederTurnAnimation({ sheets }: { sheets: number }): React.JSX.E
       <ol className="fg-steps">
         <li className={step === 0 ? 'on' : ''}><b>Pull the stack out</b> from under the document tray as it lies. Don't turn it over: the other sides are already facing up.</li>
         <li className={step === 1 ? 'on' : ''}><b>Turn it around</b> so the top edge points left, towards the feeder.</li>
-        <li className={step === 2 ? 'on' : ''}><b>Lay all {sheets} sheet{sheets === 1 ? '' : 's'} on the tray</b> and push them left into the feeder until they stop, then press Scan the other sides.</li>
+        <li className={step === 2 ? 'on' : ''}><b>Lay all {sheets} sheet{sheets === 1 ? '' : 's'} on the tray</b> and push them left into the feeder until they stop, then press Scan backs.</li>
       </ol>
     </div>
   )

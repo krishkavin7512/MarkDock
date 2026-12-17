@@ -1,9 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Learning, Library, QueueState, Script, Settings } from '@shared/types'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { ClassRoom, LastView, Learning, Library, QueueState, Script, Settings, Test, TestTab, Year } from '@shared/types'
 
-export type Page = 'home' | 'library' | 'test' | 'scan' | 'check' | 'settings'
-export interface Nav { page: Page; classId?: string; testId?: string }
-export interface Toast { id: number; text: string; tone?: 'ok' | 'warn' | 'crit' }
+/** Where she is. The sidebar is the whole navigation (docs/REDESIGN.md D2). */
+export type View =
+  | { kind: 'class'; id: string; tab?: 'tests' | 'students' }
+  | { kind: 'test'; id: string; tab?: TestTab; scriptId?: string; key?: string }
+  | { kind: 'needs' }
+  | { kind: 'settings' }
+  | { kind: 'none' }
+
+export interface Toast { id: number; text: string; sub?: string; tone?: 'ok' | 'warn' | 'crit'; action?: { label: string; run: () => void } }
+export interface AskOpts { title: string; body: ReactNode; confirm: string; danger?: boolean }
+export interface NewTestOpts { classId?: string; editTestId?: string }
 
 interface Ctx {
   settings: Settings | null
@@ -16,14 +24,51 @@ interface Ctx {
   loadScripts: (testId: string) => Promise<Script[]>
   updateScripts: (testId: string, fn: (s: Script[]) => Script[]) => Promise<Script[]>
   queue: QueueState
-  nav: Nav
-  go: (n: Nav) => void
+  view: View
+  go: (v: View) => void
+  /** The year she is looking at, and its classes. */
+  year: Year | undefined
+  classes: ClassRoom[]
   toasts: Toast[]
-  toast: (text: string, tone?: Toast['tone']) => void
+  toast: (text: string, tone?: Toast['tone'], more?: { sub?: string; action?: Toast['action'] }) => void
+  dismissToast: (id: number) => void
+  /** A confirmation pop-up; resolves true when she presses the confirm button. */
+  ask: (o: AskOpts) => Promise<boolean>
+  asking: (AskOpts & { resolve: (ok: boolean) => void }) | null
+  newTest: NewTestOpts | null
+  openNewTest: (o: NewTestOpts | null) => void
+  /** Files every script PDF of a test under Scripts\<Year>\<Class>\<Test>\<Student>.pdf. */
+  syncPdfs: (testId: string) => Promise<void>
+  deleteTest: (testId: string) => Promise<void>
+  deleteClass: (classId: string) => Promise<void>
+  /** Tests whose question paper Claude is reading right now. */
+  paperReading: Record<string, boolean>
+  setPaperReading: (testId: string, on: boolean) => void
 }
 
 const AppCtx = createContext<Ctx | null>(null)
 const EMPTY_LIB: Library = { version: 1, years: [], classes: [], tests: [] }
+
+export function currentYear(lib: Library, s: Settings | null): Year | undefined {
+  return lib.years.find((y) => y.id === s?.currentYearId) ?? lib.years.at(-1)
+}
+
+/** The view to open on: where she was last if it still exists, else the first class of the year. */
+function startView(lib: Library, s: Settings): View {
+  const lv = s.lastView
+  if (lv?.kind === 'test' && lib.tests.some((t) => t.id === lv.id)) return { kind: 'test', id: lv.id!, tab: lv.tab }
+  if (lv?.kind === 'class' && lib.classes.some((c) => c.id === lv.id)) return { kind: 'class', id: lv.id! }
+  if (lv?.kind === 'needs') return { kind: 'needs' }
+  if (lv?.kind === 'settings') return { kind: 'settings' }
+  const yr = currentYear(lib, s)
+  const c = lib.classes.find((x) => x.yearId === yr?.id)
+  return c ? { kind: 'class', id: c.id } : { kind: 'none' }
+}
+
+/** The file name a script's PDF gets: the student, or "Unknown student (ab12)". */
+export function pdfName(sc: Script, cls: ClassRoom): string {
+  return cls.students.find((s) => s.id === sc.studentId)?.name ?? `Unknown student (${sc.id.slice(0, 4)})`
+}
 
 export function AppProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -31,40 +76,53 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const [learning, setLearning] = useState<Learning>({ corrections: [], notes: [] })
   const [scripts, setScripts] = useState<Record<string, Script[]>>({})
   const [queue, setQueue] = useState<QueueState>({ running: false, pausedUntil: null, pauseReason: null, pending: 0, current: null })
-  const [nav, setNav] = useState<Nav>({ page: 'home' })
+  const [view, setView] = useState<View>({ kind: 'none' })
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [asking, setAsking] = useState<Ctx['asking']>(null)
+  const [newTest, openNewTest] = useState<NewTestOpts | null>(null)
+  const [paperReading, setReading] = useState<Record<string, boolean>>({})
   // Latest copies for updates that chain (a scan saves many scripts in a row).
-  const libRef = useRef(library), scriptsRef = useRef(scripts), learnRef = useRef(learning)
-  libRef.current = library; scriptsRef.current = scripts; learnRef.current = learning
+  const libRef = useRef(library), scriptsRef = useRef(scripts), learnRef = useRef(learning), viewRef = useRef(view), setRef = useRef(settings)
+  libRef.current = library; scriptsRef.current = scripts; learnRef.current = learning; viewRef.current = view; setRef.current = settings
+
+  const loadAll = async (s: Settings): Promise<void> => {
+    const lib = await window.markdock.library()
+    setLibrary(lib); libRef.current = lib
+    setLearning(await window.markdock.learning())
+    setScripts({}); scriptsRef.current = {}
+    setView(startView(lib, s))
+  }
 
   useEffect(() => {
     void (async () => {
       const s = await window.markdock.settings()
       setSettings(s)
-      if (s.setupDone) {
-        setLibrary(await window.markdock.library())
-        setLearning(await window.markdock.learning())
-      }
+      if (s.setupDone) await loadAll(s)
       setQueue(await window.markdock.queueState())
     })()
     return window.markdock.on('queue', setQueue)
   }, [])
 
-  const toast = useCallback((text: string, tone?: Toast['tone']) => {
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
+  const toast = useCallback<Ctx['toast']>((text, tone, more) => {
     const id = Date.now() + Math.random()
-    setToasts((t) => [...t, { id, text, tone }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'crit' ? 7000 : 4000)
+    setToasts((t) => [...t.slice(-3), { id, text, tone, ...more }])
+    // Errors stay until she clicks them; the rest go after a few seconds.
+    if (tone !== 'crit') setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), more?.action ? 7000 : 4000)
   }, [])
 
   const saveSettings = useCallback(async (patch: Partial<Settings>) => {
     const s = await window.markdock.saveSettings(patch)
-    setSettings(s)
-    if (patch.libraryDir || patch.setupDone) {
-      setLibrary(await window.markdock.library())
-      setLearning(await window.markdock.learning())
-      setScripts({})
-    }
+    setSettings(s); setRef.current = s
+    if (patch.libraryDir || patch.setupDone) await loadAll(s)
   }, [])
+
+  const go = useCallback((v: View) => {
+    setView(v)
+    if (v.kind === 'none') return
+    const lv: LastView = v.kind === 'class' ? { kind: 'class', id: v.id } : v.kind === 'test' ? { kind: 'test', id: v.id, tab: v.tab } : { kind: v.kind }
+    if (JSON.stringify(lv) !== JSON.stringify(setRef.current?.lastView)) void saveSettings({ lastView: lv })
+  }, [saveSettings])
 
   const updateLibrary = useCallback(async (fn: (l: Library) => Library) => {
     const next = fn(libRef.current)
@@ -98,10 +156,72 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
     return next
   }, [])
 
-  const go = useCallback((n: Nav) => setNav(n), [])
+  const ask = useCallback((o: AskOpts) => new Promise<boolean>((resolve) => {
+    setAsking({ ...o, resolve: (ok) => { setAsking(null); resolve(ok) } })
+  }), [])
+
+  // One PDF move at a time, so two quick changes can't trip over each other.
+  const pdfChain = useRef<Promise<void>>(Promise.resolve())
+  const syncPdfs = useCallback((testId: string) => {
+    const run = pdfChain.current.then(async () => {
+      const lib = libRef.current
+      const t = lib.tests.find((x) => x.id === testId), c = lib.classes.find((x) => x.id === t?.classId)
+      if (!t || !c) return
+      const list = scriptsRef.current[testId] ?? (await window.markdock.scripts(testId))
+      const items = list.filter((s) => s.pdf).map((s) => ({ id: s.id, from: s.pdf!, name: pdfName(s, c) }))
+      if (!items.length) return
+      const placed = await window.markdock.placePdfs(testId, items)
+      if (list.some((s) => placed[s.id] && placed[s.id] !== s.pdf)) {
+        await updateScripts(testId, (all) => all.map((s) => (placed[s.id] && placed[s.id] !== s.pdf ? { ...s, pdf: placed[s.id] } : s)))
+      }
+    }).catch((e) => console.error('Filing the PDFs failed', e))
+    pdfChain.current = run
+    return run
+  }, [updateScripts])
+
+  const forget = (testIds: string[]): void => {
+    const next = { ...scriptsRef.current }
+    for (const id of testIds) delete next[id]
+    scriptsRef.current = next
+    setScripts(next)
+  }
+
+  const firstClassView = (lib: Library): View => {
+    const yr = currentYear(lib, setRef.current)
+    const c = lib.classes.find((x) => x.yearId === yr?.id)
+    return c ? { kind: 'class', id: c.id } : { kind: 'none' }
+  }
+
+  const deleteTest = useCallback(async (testId: string) => {
+    const t: Test | undefined = libRef.current.tests.find((x) => x.id === testId)
+    if (!t) return
+    await window.markdock.deleteTest(testId)
+    await updateLibrary((l) => ({ ...l, tests: l.tests.filter((x) => x.id !== testId) }))
+    forget([testId])
+    const v = viewRef.current
+    if (v.kind === 'test' && v.id === testId) go({ kind: 'class', id: t.classId })
+  }, [go, updateLibrary])
+
+  const deleteClass = useCallback(async (classId: string) => {
+    const tests = libRef.current.tests.filter((t) => t.classId === classId)
+    for (const t of tests) await window.markdock.deleteTest(t.id)
+    const lib = await updateLibrary((l) => ({ ...l, classes: l.classes.filter((c) => c.id !== classId), tests: l.tests.filter((t) => t.classId !== classId) }))
+    forget(tests.map((t) => t.id))
+    const v = viewRef.current
+    if ((v.kind === 'class' && v.id === classId) || (v.kind === 'test' && tests.some((t) => t.id === v.id))) go(firstClassView(lib))
+  }, [go, updateLibrary])
+
+  const setPaperReading = useCallback((testId: string, on: boolean) => setReading((r) => ({ ...r, [testId]: on })), [])
+
+  const year = currentYear(library, settings)
+  const classes = useMemo(() => library.classes.filter((c) => c.yearId === year?.id), [library.classes, year?.id])
 
   return (
-    <AppCtx.Provider value={{ settings, saveSettings, library, updateLibrary, learning, updateLearning, scripts, loadScripts, updateScripts, queue, nav, go, toasts, toast }}>
+    <AppCtx.Provider value={{
+      settings, saveSettings, library, updateLibrary, learning, updateLearning, scripts, loadScripts, updateScripts, queue,
+      view, go, year, classes, toasts, toast, dismissToast, ask, asking, newTest, openNewTest, syncPdfs, deleteTest, deleteClass,
+      paperReading, setPaperReading
+    }}>
       {children}
     </AppCtx.Provider>
   )
@@ -119,3 +239,8 @@ export function cleanError(e: unknown): string {
 }
 
 export const uid = (): string => crypto.randomUUID()
+
+/** Scripts that need her: to check, or failed. */
+export const needsCheck = (s: Script): boolean => s.status === 'check' || s.status === 'error'
+
+export const studentName = (sc: Script, cls: ClassRoom | undefined): string | null => cls?.students.find((s) => s.id === sc.studentId)?.name ?? null

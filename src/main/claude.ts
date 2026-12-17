@@ -144,7 +144,7 @@ export async function claudeStatus(preferred?: string, checkSignIn = true): Prom
   const path = await findClaude(preferred)
   if (!path) return { found: false, path: null, version: null, signedIn: null, message: 'Claude Code is not installed.' }
   const { cmd, pre, env } = launcher(path)
-  const version = await new Promise<string | null>((resolve) => execFile(cmd, [...pre, '--version'], { env, windowsHide: true, timeout: 20000 }, (err, out) => resolve(err ? null : out.trim())))
+  const version = await new Promise<string | null>((resolve) => execFile(cmd, [...pre, '--version'], { env, windowsHide: true, timeout: 20000 }, (err, out) => resolve(err ? null : out.trim().replace(/\s*\(Claude Code\)/i, ''))))
   if (!checkSignIn) return { found: true, path, version, signedIn: null }
   const r = await runClaude<{ ok: boolean }>(path, { title: 'sign-in check', prompt: 'Reply with ok set to true.', images: [], schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] }, timeoutMs: 90_000 })
   if (r.ok) return { found: true, path, version, signedIn: true }

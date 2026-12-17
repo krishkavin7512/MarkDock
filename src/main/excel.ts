@@ -29,7 +29,7 @@ export async function exportTest(path: string, test: Test, cls: ClassRoom, scrip
   cols.push(
     { header: 'Total', sub: max !== null ? `/${max}` : '', width: 9, key: 'total', get: (sc) => paperTotal(sc, s) },
     { header: '%', sub: '', width: 7, get: (sc) => percentage(paperTotal(sc, s), max) },
-    { header: 'Grade', sub: '', width: 7, get: (sc) => gradeFor(percentage(paperTotal(sc, s), max), settings.gradeBoundaries) },
+    { header: 'Grade', sub: '', width: 7, get: (sc) => gradeFor(percentage(paperTotal(sc, s), max), test.gradeBoundaries ?? settings.gradeBoundaries) },
     { header: 'Rank', sub: '', width: 6, get: (sc) => rk[scripts.indexOf(sc)] },
     { header: 'Overall remarks', sub: '', width: 50, wrap: true, get: (sc) => sc.overallRemark || null }
   )
@@ -47,7 +47,7 @@ export async function exportTest(path: string, test: Test, cls: ClassRoom, scrip
   }
   for (const r of [h1, h2]) r.eachCell((c) => {
     c.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F6F7D' } }
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF262626' } }
     c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
   })
 

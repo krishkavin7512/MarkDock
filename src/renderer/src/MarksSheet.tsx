@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { gradeFor, paperTotal, percentage, questionMark, ranks, stats, structureTotal } from '@shared/marks'
-import type { ClassRoom, MarkCell, Script, Settings, Test } from '@shared/types'
+import type { ClassRoom, GradeBoundary, MarkCell, Question, Script, Test } from '@shared/types'
+import { Dot, Spinner } from './components'
+import { scriptTone } from './lib/issues'
 
 export type CellRef = { scriptId: string; key: string; kind: 'mark' | 'remark' | 'overall' }
 
@@ -8,27 +10,40 @@ interface Props {
   test: Test
   cls: ClassRoom
   scripts: Script[]
-  settings: Settings
+  boundaries: GradeBoundary[]
+  remarks: boolean
   selected: CellRef | null
-  onSelect: (c: CellRef | null) => void
+  onSelect: (c: CellRef) => void
+  onStudent: (scriptId: string) => void
   onEditMark: (scriptId: string, key: string, value: number | null) => void
   onEditText: (c: CellRef) => void
+  onEditing: (what: string | null) => void
 }
 
+/** "a" for part 1a of question 1. */
+const partLabel = (q: Question, label: string): string => (label.toLowerCase().startsWith(q.id.toLowerCase()) && label.length > q.id.length ? label.slice(q.id.length) : label)
+
 /**
- * The live marks sheet: a row per student; for each question its parts, the
- * question mark and the teacher's remarks; then total, %, grade, rank and the
- * overall remark. Amber cells were hard to read; teal ones she typed herself.
+ * The live marks sheet: a row per student; per question its parts and the
+ * question mark (and her remarks, when shown); then total, %, grade and rank.
+ * Grey marks were read by Claude, white ones she typed, amber ones were hard
+ * to read.
  */
-export function MarksSheet({ test, cls, scripts, settings, selected, onSelect, onEditMark, onEditText }: Props): React.JSX.Element {
-  const [editing, setEditing] = useState<{ scriptId: string; key: string; value: string } | null>(null)
+export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, onSelect, onStudent, onEditMark, onEditText, onEditing }: Props): React.JSX.Element {
+  const [editing, setEditingState] = useState<{ scriptId: string; key: string; value: string } | null>(null)
+  const setEditing = (e: typeof editing): void => {
+    setEditingState(e)
+    if (!e) onEditing(null)
+    else onEditing(`${cls.students.find((s) => s.id === scripts.find((x) => x.id === e.scriptId)?.studentId)?.name ?? 'Unknown student'} · ${e.key === 'total' ? 'Total' : e.key}`)
+  }
   const s = test.structure
   const max = structureTotal(s)
   const order = (sc: Script): number => { const i = cls.students.findIndex((st) => st.id === sc.studentId); return i < 0 ? 1e6 + sc.createdAt / 1e13 : i }
   const rows = [...scripts].sort((a, b) => order(a) - order(b))
-  const totals = rows.map((sc) => paperTotal(sc, s))
+  const pending = (sc: Script): boolean => sc.status === 'reading' || sc.status === 'queued'
+  const empty = (sc: Script): boolean => !Object.keys(sc.marks).length
+  const totals = rows.map((sc) => (pending(sc) ? null : paperTotal(sc, s)))
   const rk = ranks(totals)
-  const name = (sc: Script): string => cls.students.find((st) => st.id === sc.studentId)?.name ?? (sc.readName ? `${sc.readName} ?` : 'Unknown student')
 
   const commit = (): void => {
     if (!editing) return
@@ -38,96 +53,115 @@ export function MarksSheet({ test, cls, scripts, settings, selected, onSelect, o
     setEditing(null)
   }
 
-  const markCell = (sc: Script, key: string, shown: number | null, cell: MarkCell | undefined, cls2 = ''): React.JSX.Element => {
-    const isSel = selected?.scriptId === sc.id && selected.key === key && selected.kind === 'mark'
+  const markCell = (sc: Script, key: string, shown: number | null, cell: MarkCell | undefined, extra = ''): React.JSX.Element => {
+    if (pending(sc)) return <td key={key} className={`m ${extra}`}><span className="cell"><span className="skel" /></span></td>
     if (editing?.scriptId === sc.id && editing.key === key) {
-      return <td className={`num ${cls2}`}><input className="edit" autoFocus value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(null) }} /></td>
+      return (
+        <td key={key} className={`m ${extra}`}>
+          <input className="cin" autoFocus aria-label="Mark" value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(null) }} />
+        </td>
+      )
     }
-    const tone = cell?.source === 'teacher' ? 'teacher' : cell?.source === 'read' && cell.confidence !== 'high' ? cell.confidence : ''
+    const isSel = selected?.scriptId === sc.id && selected.key === key && selected.kind === 'mark'
+    const tone = cell?.source === 'teacher' ? 't' : cell?.source === 'read' && cell.confidence !== 'high' ? 'u' : ''
+    const startEdit = (v: string): void => setEditing({ scriptId: sc.id, key, value: v })
     return (
-      <td className={`num ${cls2}`}>
-        <button className={`cell ${tone} ${isSel ? 'sel' : ''}`} title={cell?.note ?? (cell ? undefined : key === 'total' || !cell ? 'Double-click to type a mark' : undefined)}
+      <td key={key} className={`m ${extra}`}>
+        <button type="button" className={`cell ${tone} ${isSel ? 'sel' : ''}`} title={cell?.note ?? undefined}
           onClick={() => onSelect({ scriptId: sc.id, key, kind: 'mark' })}
-          onDoubleClick={() => setEditing({ scriptId: sc.id, key, value: shown === null ? '' : String(shown) })}
-          onKeyDown={(e) => { if (/^[0-9.]$/.test(e.key)) setEditing({ scriptId: sc.id, key, value: e.key }); if (e.key === 'Enter') setEditing({ scriptId: sc.id, key, value: shown === null ? '' : String(shown) }) }}>
-          {shown ?? ''}
+          onDoubleClick={() => startEdit(shown === null ? '' : String(shown))}
+          onKeyDown={(e) => { if (/^[0-9.]$/.test(e.key)) { e.preventDefault(); startEdit(e.key) } if (e.key === 'Enter') startEdit(shown === null ? '' : String(shown)) }}>
+          {shown ?? (empty(sc) ? <span className="faint">–</span> : '')}
         </button>
       </td>
     )
   }
 
   const textCell = (sc: Script, key: string, text: string, kind: 'remark' | 'overall'): React.JSX.Element => (
-    <td className="txt">
-      <button className={`cell ${selected?.scriptId === sc.id && selected.key === key && selected.kind === kind ? 'sel' : ''}`} title={text} style={{ textAlign: 'left' }}
+    <td key={`${key}-${kind}`} className="txt">
+      <button type="button" className={`cell ${selected?.scriptId === sc.id && selected.key === key && selected.kind === kind ? 'sel' : ''}`} title={text || 'Double-click to write a remark'}
         onClick={() => onSelect({ scriptId: sc.id, key, kind })} onDoubleClick={() => onEditText({ scriptId: sc.id, key, kind })}>{text}</button>
     </td>
   )
 
-  const avg = (vals: (number | null)[]): string => { const a = stats(vals).average; return a === null ? '' : String(a) }
+  const nameCell = (sc: Script): React.JSX.Element => {
+    const st = cls.students.find((x) => x.id === sc.studentId)
+    return (
+      <td className="sn">
+        <button type="button" onClick={() => onStudent(sc.id)}>
+          {pending(sc) ? <Spinner size={11} /> : <Dot tone={scriptTone(sc)} />}
+          {st ? <span>{st.name}</span>
+            : sc.readName ? <><span className="amb">Unknown</span><span className="faint">written as “{sc.readName}”</span></>
+            : <><span className="amb">Unknown student</span><span className="faint">{sc.pages.length} pages</span></>}
+        </button>
+      </td>
+    )
+  }
+
+  const avg = (vals: (number | null)[]): string => { const a = stats(vals).average; return a === null ? '' : a.toFixed(1).replace(/\.0$/, '') }
+  const done = rows.filter((_, i) => totals[i] !== null)
 
   return (
-    <div className="sheet-wrap">
-      <table className="sheet">
-        <thead>
-          <tr>
-            <th className="stick" rowSpan={2}>#</th>
-            <th className="stick2" rowSpan={2} style={{ textAlign: 'left' }}>Student</th>
-            {s.questions.map((q) => <th key={q.id} colSpan={q.parts.length + 2}>{q.label}{q.max !== null ? ` (${q.max})` : ''}</th>)}
-            <th rowSpan={2}>Total{max !== null ? ` /${max}` : ''}</th>
-            <th rowSpan={2}>%</th>
-            <th rowSpan={2}>Grade</th>
-            <th rowSpan={2}>Rank</th>
-            <th rowSpan={2} style={{ textAlign: 'left' }}>Overall remarks</th>
-          </tr>
-          <tr>
-            {s.questions.flatMap((q) => [
-              ...q.parts.map((p) => <th key={p.id}>{p.label}{p.max !== null ? ` /${p.max}` : ''}</th>),
-              <th key={`${q.id}-t`}>Mark</th>,
-              <th key={`${q.id}-r`} style={{ textAlign: 'left' }}>Remarks</th>
-            ])}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((sc, i) => {
-            const total = totals[i]
-            const pct = percentage(total, max)
-            return (
-              <tr key={sc.id} className={sc.status === 'reading' ? 'reading' : ''}>
-                <td className="idx stick">{i + 1}</td>
-                <td className="name stick2">{name(sc)}{sc.status === 'check' && <span className="pill warn" style={{ marginLeft: 6 }}>check</span>}{sc.status === 'reading' && <span className="pill" style={{ marginLeft: 6 }}>reading…</span>}</td>
-                {s.questions.flatMap((q) => [
-                  ...q.parts.map((p) => <MarkTd key={p.id} el={markCell(sc, p.id, sc.marks[p.id]?.value ?? null, sc.marks[p.id])} />),
-                  <MarkTd key={`${q.id}-t`} el={markCell(sc, q.id, questionMark(sc, q), sc.marks[q.id], 'qtot')} />,
-                  <MarkTd key={`${q.id}-r`} el={textCell(sc, q.id, sc.remarks[q.id] ?? '', 'remark')} />
-                ])}
-                {markCell(sc, 'total', total, sc.marks.total, 'total')}
-                <td className="num">{pct ?? ''}</td>
-                <td className="num">{gradeFor(pct, settings.gradeBoundaries)}</td>
-                <td className="num">{rk[i] ?? ''}</td>
-                {textCell(sc, 'overall', sc.overallRemark, 'overall')}
-              </tr>
-            )
-          })}
-        </tbody>
-        {rows.length > 1 && (
-          <tfoot>
-            <tr>
-              <td className="stick" />
-              <td className="stick2" style={{ textAlign: 'left' }}>Class average</td>
+    <table className="sheet">
+      <thead>
+        <tr>
+          <th className="sx" rowSpan={2}>#</th>
+          <th className="sn" rowSpan={2}>Student</th>
+          {s.questions.map((q) => <th key={q.id} colSpan={q.parts.length + 1 + (remarks ? 1 : 0)}>{q.label}</th>)}
+          <th rowSpan={2}>Total{max !== null && <small>/{max}</small>}</th>
+          <th rowSpan={2}>%</th>
+          <th rowSpan={2}>Grade</th>
+          <th rowSpan={2}>Rank</th>
+          {remarks && <th rowSpan={2} style={{ textAlign: 'left' }}>Overall remarks</th>}
+        </tr>
+        <tr>
+          {s.questions.flatMap((q) => [
+            ...q.parts.map((p) => <th key={p.id}>{partLabel(q, p.label)}{p.max !== null && <small>/{p.max}</small>}</th>),
+            <th key={`${q.id}-t`}>Q{q.id}{q.max !== null && <small>/{q.max}</small>}</th>,
+            ...(remarks ? [<th key={`${q.id}-r`} style={{ textAlign: 'left' }}>Remarks</th>] : [])
+          ])}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((sc, i) => {
+          const total = totals[i]
+          const pct = percentage(total, max)
+          return (
+            <tr key={sc.id}>
+              <td className="sx">{i + 1}</td>
+              {nameCell(sc)}
               {s.questions.flatMap((q) => [
-                ...q.parts.map((p) => <td key={p.id}>{avg(rows.map((sc) => sc.marks[p.id]?.value ?? null))}</td>),
-                <td key={`${q.id}-t`}>{avg(rows.map((sc) => questionMark(sc, q)))}</td>,
-                <td key={`${q.id}-r`} />
+                ...q.parts.map((p) => markCell(sc, p.id, sc.marks[p.id]?.value ?? null, sc.marks[p.id])),
+                markCell(sc, q.id, questionMark(sc, q), sc.marks[q.id], 'qt'),
+                ...(remarks ? [textCell(sc, q.id, sc.remarks[q.id] ?? '', 'remark')] : [])
               ])}
-              <td>{avg(totals)}</td>
-              <td>{avg(totals.map((t) => percentage(t, max)))}</td>
-              <td colSpan={3} />
+              {markCell(sc, 'total', total, sc.marks.total, 'tot')}
+              <td className="val">{pct ?? ''}</td>
+              <td className="gr">{pct === null ? '' : gradeFor(pct, boundaries)}</td>
+              <td className="val">{rk[i] ?? ''}</td>
+              {remarks && textCell(sc, 'overall', sc.overallRemark, 'overall')}
             </tr>
-          </tfoot>
-        )}
-      </table>
-    </div>
+          )
+        })}
+      </tbody>
+      {done.length > 1 && (
+        <tfoot>
+          <tr>
+            <td className="sx" />
+            <td className="sn">Class average</td>
+            {s.questions.flatMap((q) => [
+              ...q.parts.map((p) => <td key={p.id}>{avg(done.map((sc) => sc.marks[p.id]?.value ?? null))}</td>),
+              <td key={`${q.id}-t`}>{avg(done.map((sc) => questionMark(sc, q)))}</td>,
+              ...(remarks ? [<td key={`${q.id}-r`} />] : [])
+            ])}
+            <td>{avg(totals)}</td>
+            <td>{avg(totals.map((t) => percentage(t, max)))}</td>
+            <td /><td />
+            {remarks && <td />}
+          </tr>
+        </tfoot>
+      )}
+    </table>
   )
 }
-
-const MarkTd = ({ el }: { el: React.JSX.Element }): React.JSX.Element => el

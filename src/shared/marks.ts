@@ -53,6 +53,11 @@ export function percentage(total: number | null, max: number | null): number | n
   return tidy((total / max) * 100)
 }
 
+/** A test's own grade boundaries, or the defaults from Settings. */
+export function boundariesFor(test: { gradeBoundaries?: GradeBoundary[] }, defaults: GradeBoundary[]): GradeBoundary[] {
+  return test.gradeBoundaries?.length ? test.gradeBoundaries : defaults
+}
+
 export function gradeFor(pct: number | null, boundaries: GradeBoundary[]): string {
   if (pct === null) return ''
   const sorted = [...boundaries].sort((a, b) => b.min - a.min)

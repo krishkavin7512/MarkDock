@@ -32,6 +32,10 @@ export interface MarkDockApi {
   removeFiles(testId: string, names: string[]): Promise<void>
   openFile(testId: string, name: string): Promise<string>
   showFile(testId: string, name: string): Promise<void>
+  /** Files each script's PDF under Scripts\\<Year>\\<Class>\\<Test>\\<name>.pdf; returns the new names, relative to the test folder. */
+  placePdfs(testId: string, items: { id: string; from: string; name: string }[]): Promise<Record<string, string>>
+  /** Deletes a test's folder and its readable PDF folder (call before removing it from the library). */
+  deleteTest(testId: string): Promise<void>
   pickFiles(kind: 'papers' | 'images'): Promise<PickedFile[]>
   pickFolder(current?: string): Promise<string | null>
 
@@ -45,6 +49,7 @@ export interface MarkDockApi {
   cancelScan(): Promise<void>
 
   exportExcel(testId: string): Promise<string | null>
+  openExport(): Promise<void>
   backupNow(): Promise<number>
   lastBackup(): Promise<number>
   cloudFolders(): Promise<{ label: string; path: string }[]>

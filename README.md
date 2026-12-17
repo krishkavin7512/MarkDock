@@ -4,9 +4,11 @@ A Windows app for a teacher who marks answer scripts by hand. Scan the marked sc
 
 - **Reads with Claude Code** on her own Claude Pro plan. No API key, no extra cost.
 - **Scans straight from the Canon PIXMA G4780** feeder (35 sheets a go), double-sided piles included: scan the fronts, turn the pile round, scan the backs. MarkDock sorts out which page is which.
-- **Library** by year, class and test, with the question paper and mark scheme for each test.
+- **Library** by year, class and test. **New test** asks for the question paper and mark scheme up front; Claude reads the questions and maximum marks from them.
+- **Files pages under each student by itself**, and asks only when it can't tell whose pages they are. Every script is also saved as a PDF in `Scripts\Year\Class\Test\Student.pdf`.
 - **Marks sheet** with per-question remarks, totals, percentages, grades, ranks and class averages; click any mark to see where it was read on the page.
-- **To check** list: only scripts where a name, a mark or an addition was unsure.
+- **Needs checking**: only scripts where a name, a mark or an addition was unsure, each shown beside its page.
+- **Dark, quiet design**: one sidebar, each test a workspace with Marks, Scan, Check and Paper tabs.
 - **Everything stays on the laptop**, with an automatic copy to Google Drive or OneDrive. Only the marked pages are sent to Claude, under her own account.
 
 **How to use it, screen by screen:** [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)

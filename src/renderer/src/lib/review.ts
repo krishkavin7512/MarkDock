@@ -8,9 +8,9 @@ const RED_MIN = 0.0004
 
 /** Re-works out what still needs her attention after an edit. */
 export function refreshIssues(sc: Script, s: TestStructure, cls: ClassRoom): Script {
-  const keep = sc.issues.filter((i) => (i.kind === 'other' || i.kind === 'unmarked' || i.kind === 'structure') && !i.resolved)
+  const keep = sc.issues.filter((i) => (i.kind === 'other' || i.kind === 'unmarked' || i.kind === 'structure' || i.kind === 'filing') && !i.resolved)
   const issues: Issue[] = [...keep]
-  if (!sc.studentId) issues.push({ kind: 'name', message: sc.readName ? `Check the name: it reads "${sc.readName}".` : 'No name could be read on this script.' })
+  if (!sc.studentId && !keep.some((i) => i.kind === 'filing')) issues.push({ kind: 'name', message: sc.readName ? `Check the name: it reads "${sc.readName}".` : 'No name could be read on this script.' })
   issues.push(...sumIssues(sc, s))
   for (const [k, c] of Object.entries(sc.marks)) if (c.source === 'read' && c.confidence === 'low') issues.push({ kind: 'unreadable', question: k, message: `${k === 'total' ? 'Total' : k}: the mark${c.value !== null ? ` (${c.value}?)` : ''} is hard to read.` })
   void cls
@@ -36,4 +36,24 @@ export async function rereadScript(sc: Script, test: Test, cls: ClassRoom, learn
   if (grown !== test.structure) await saveStructure(grown)
   const scale = (sc.pages[idx[0]]?.width ?? SEND_WIDTH) / (images[0]?.width ?? SEND_WIDTH)
   return applyAnswer(sc, res.data, idx, scale, grown, cls)
+}
+
+/**
+ * "Whose pages are these?": files a script's pages under one student, or splits
+ * them where a second student starts. Each part keeps its pages and loses the
+ * marks read so far (they were read across the wrong pages); the first part
+ * keeps the script's id. Read each part again afterwards.
+ */
+export function splitScript(sc: Script, parts: { studentId: string | null; fromPage: number }[]): Script[] {
+  const sorted = [...parts].sort((a, b) => a.fromPage - b.fromPage)
+  return sorted.map((p, k) => {
+    const end = sorted[k + 1]?.fromPage ?? sc.pages.length
+    return {
+      ...sc,
+      id: k === 0 ? sc.id : crypto.randomUUID(),
+      studentId: p.studentId, readName: k === 0 ? sc.readName : null, nameConfidence: 'high',
+      pages: sc.pages.slice(p.fromPage, end), marks: {}, remarks: {}, overallRemark: '', attempted: undefined,
+      status: 'queued', issues: [], readAt: undefined, pdf: k === 0 ? sc.pdf : undefined
+    } satisfies Script
+  }).filter((x) => x.pages.length)
 }

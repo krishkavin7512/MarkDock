@@ -1,87 +1,141 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, CloudUpload, FolderOpen, Loader2, Trash2, XCircle } from 'lucide-react'
+import { CloudUpload, RefreshCw, Search, X } from 'lucide-react'
 import type { ClaudeStatus } from '@shared/types'
 import { cleanError, useApp } from '../state'
-import { Field, Seg, timeAgo } from '../components'
+import { Boundaries, Dot, Field, IconBtn, Modal, plural, Seg, Spinner, timeAgo } from '../components'
 
+const Section = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }): React.JSX.Element => (
+  <section className="sec2"><div className="sl"><b>{title}</b><p>{hint}</p></div><div className="sc">{children}</div></section>
+)
+
+/** Settings, in sections: Claude, library and backup, scanner, default grades, what it has learned. */
 export function SettingsPage(): React.JSX.Element {
-  const { settings, saveSettings, learning, updateLearning, toast } = useApp()
+  const { settings, saveSettings, learning, updateLearning, toast, queue } = useApp()
   const [claude, setClaude] = useState<ClaudeStatus | null>(null)
   const [checking, setChecking] = useState(false)
   const [backup, setBackup] = useState<{ at: number; error?: string } | null>(null)
   const [backingUp, setBackingUp] = useState(false)
   const [note, setNote] = useState('')
+  const [host, setHost] = useState(settings?.scannerHost ?? '')
+  const [scanner, setScanner] = useState<{ state: 'checking' | 'ok' | 'empty' | 'down'; error?: string }>({ state: 'checking' })
+  const [finding, setFinding] = useState(false)
+  const [newLib, setNewLib] = useState<string | null>(null)
+
   useEffect(() => {
+    void window.markdock.claudeStatus(false).then(setClaude, () => undefined)
     void window.markdock.lastBackup().then((at) => setBackup(at ? { at } : null))
     return window.markdock.on('backup', setBackup)
   }, [])
-  if (!settings) return <div className="page" />
+  const checkScanner = (): void => {
+    setScanner({ state: 'checking' })
+    void window.markdock.scannerStatus().then((s) => setScanner({ state: s.adfLoaded ? 'ok' : 'empty' }), (e) => setScanner({ state: 'down', error: cleanError(e) }))
+  }
+  useEffect(checkScanner, [settings?.scannerHost])
+  if (!settings) return <div className="pane" />
 
+  const signedOut = queue.pausedUntil !== null && !Number.isFinite(queue.pausedUntil)
   const check = async (): Promise<void> => { setChecking(true); try { setClaude(await window.markdock.claudeStatus(true)) } finally { setChecking(false) } }
-  const pick = async (key: 'libraryDir' | 'backupDir'): Promise<void> => {
-    const f = await window.markdock.pickFolder(settings[key] || undefined)
-    if (!f) return
-    if (key === 'libraryDir' && !confirm('Switch to the library in this folder? Your current library stays where it is; MarkDock opens (or starts) the one in the new folder.')) return
-    await saveSettings({ [key]: f })
-    toast(key === 'libraryDir' ? 'Library folder changed' : 'Backup folder set', 'ok')
+  const pickLibrary = async (): Promise<void> => { const f = await window.markdock.pickFolder(settings.libraryDir || undefined); if (f && f !== settings.libraryDir) setNewLib(f) }
+  const pickBackup = async (): Promise<void> => {
+    const f = await window.markdock.pickFolder(settings.backupDir || undefined)
+    if (f) { await saveSettings({ backupDir: f }); toast('Backup folder set', 'ok') }
+  }
+  const backupNow = async (): Promise<void> => {
+    setBackingUp(true)
+    try { const n = await window.markdock.backupNow(); toast(n ? `Backed up ${plural(n, 'file')}` : 'The backup is up to date', 'ok') } catch (e) { toast('Couldn’t back up.', 'crit', { sub: cleanError(e) }) } finally { setBackingUp(false) }
+  }
+  const find = async (): Promise<void> => {
+    setFinding(true)
+    try {
+      const f = await window.markdock.discoverScanners()
+      if (f[0]) { setHost(f[0].host); await saveSettings({ scannerHost: f[0].host }); toast(`Found ${f[0].name}`, 'ok', { sub: f[0].host }) } else toast('No printer found on this Wi-Fi.', 'warn', { sub: 'Is it switched on?' })
+    } finally { setFinding(false) }
   }
 
+  // "Read 7, was 1 · 3 times": the corrections she made most.
+  const counts = new Map<string, number>()
+  for (const c of learning.corrections) { const k = `Read ${c.read === 'null' ? 'nothing' : c.read}, was ${c.correct === 'null' ? 'blank' : c.correct}`; counts.set(k, (counts.get(k) ?? 0) + 1) }
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  const out = signedOut || (claude?.found && claude.signedIn === false)
+  const claudeLine = !claude ? <><Spinner /><span className="grow muted">Looking for Claude Code…</span></>
+    : !claude.found ? <><Dot tone="r" /><span className="grow red">Claude Code isn’t installed on this laptop.</span></>
+    : out ? <><Dot tone="a" /><span className="grow">Claude Code {claude.version} · <span className="amb">signed out</span></span><button type="button" className="btn pri" onClick={() => void window.markdock.claudeSignIn()}>Sign in</button></>
+    : <><Dot tone="g" /><span className="grow">Claude Code {claude.version}{claude.signedIn ? ' · signed in' : ''}</span></>
+
   return (
-    <div className="page">
-      <div className="page-head"><div><h1>Settings</h1></div></div>
-      <div className="grid cols-2" style={{ alignItems: 'start' }}>
-        <section className="card stack">
-          <h2>Claude</h2>
-          {claude && (
-            <div className="check-row">
-              {claude.signedIn ? <CheckCircle2 size={18} color="var(--ok)" /> : <XCircle size={18} color="var(--crit)" />}
-              <div className="grow">{!claude.found ? 'Claude Code is not installed.' : claude.signedIn ? `Signed in and answering (${claude.version}).` : claude.message ?? 'Not signed in.'}</div>
+    <>
+      <header className="ph notabs"><h1>Settings</h1><p className="meta">MarkDock {window.markdock.version}</p></header>
+      <div className="pane">
+        <div className="set">
+          <Section title="Claude" hint="MarkDock reads scripts with Claude Code, on your own Claude plan.">
+            <div className="stat">{claudeLine}<button type="button" className="btn" disabled={checking} onClick={() => void check()}>{checking ? <Spinner /> : <RefreshCw size={15} />}Check again</button></div>
+            <div className="field"><span className="lbl">Model for reading scripts</span>
+              <Seg value={settings.model} onChange={(v) => void saveSettings({ model: v })} options={[{ value: 'default', label: 'Default' }, { value: 'sonnet', label: 'Sonnet' }, { value: 'opus', label: 'Opus' }]} />
+              <p className="hint">Default lets Claude Code choose. Sonnet uses less of the plan; Opus is the most careful. If the plan’s limit is reached, MarkDock waits and carries on when it resets.</p>
             </div>
-          )}
-          <div className="row">
-            <button className="btn" disabled={checking} onClick={() => void check()}>{checking ? <Loader2 size={15} className="spin" /> : null}Check Claude</button>
-            <button className="btn" onClick={() => void window.markdock.claudeSignIn()}>Sign in again</button>
-          </div>
-          <Field label="Model for reading scripts">
-            <Seg value={settings.model} onChange={(v) => void saveSettings({ model: v })} options={[{ value: 'default', label: 'Your Claude default' }, { value: 'sonnet', label: 'Sonnet: faster, uses less' }, { value: 'opus', label: 'Opus: most careful' }]} />
-          </Field>
-          <p className="muted small" style={{ margin: 0 }}>Reading uses your Claude plan's usage. If you reach your limit, MarkDock waits and carries on when it resets.</p>
-        </section>
+          </Section>
 
-        <section className="card stack">
-          <h2>Library and backup</h2>
-          <Field label="Library folder">
-            <div className="row" style={{ flexWrap: 'nowrap' }}><input className="input" value={settings.libraryDir} readOnly /><button className="btn icon" onClick={() => void pick('libraryDir')}><FolderOpen size={16} /></button></div>
-          </Field>
-          <Field label="Backup folder (Google Drive or OneDrive)">
-            <div className="row" style={{ flexWrap: 'nowrap' }}><input className="input" value={settings.backupDir} placeholder="No backup" readOnly /><button className="btn icon" onClick={() => void pick('backupDir')}><FolderOpen size={16} /></button></div>
-          </Field>
-          <div className="row">
-            <button className="btn" disabled={!settings.backupDir || backingUp} onClick={async () => { setBackingUp(true); try { const n = await window.markdock.backupNow(); toast(n ? `Backed up ${n} file${n === 1 ? '' : 's'}` : 'Backup is up to date', 'ok') } catch (e) { toast(cleanError(e), 'crit') } finally { setBackingUp(false) } }}>{backingUp ? <Loader2 size={15} className="spin" /> : <CloudUpload size={15} />}Back up now</button>
-            <span className="small muted">{backup?.error ? `Last backup failed: ${backup.error}` : backup?.at ? `Last backup ${timeAgo(backup.at)}` : settings.backupDir ? 'Not backed up yet' : ''}</span>
-          </div>
-        </section>
-
-        <section className="card stack">
-          <h2>Scanner</h2>
-          <Field label="Printer address"><input className="input" defaultValue={settings.scannerHost} onBlur={(e) => { if (e.target.value.trim() && e.target.value !== settings.scannerHost) void saveSettings({ scannerHost: e.target.value.trim() }) }} /></Field>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => void window.markdock.discoverScanners().then((f) => { if (f[0]) { void saveSettings({ scannerHost: f[0].host }); toast(`Found ${f[0].name}`, 'ok') } else toast('No printer found on this network', 'warn') })}>Find printer</button>
-        </section>
-
-        <section className="card stack">
-          <h2>What MarkDock has learned</h2>
-          <p className="muted small" style={{ margin: 0 }}>{learning.corrections.length} correction{learning.corrections.length === 1 ? '' : 's'} so far. Marks you fix teach it how you write your numbers; names you match teach it how students write theirs.</p>
-          <Field label="Notes for reading your marking">
-            <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <input className="input" placeholder="e.g. I write the question total in a circle at the end of each answer" value={note} onChange={(e) => setNote(e.target.value)} />
-              <button className="btn" disabled={!note.trim()} onClick={() => { void updateLearning((l) => ({ ...l, notes: [...l.notes, note.trim()] })); setNote('') }}>Add</button>
+          <Section title="Library and backup" hint="Everything lives in one folder. The backup is a copy of it.">
+            <Field label="Library folder"><div className="row"><input className="inp" value={settings.libraryDir} readOnly /><button type="button" className="btn" onClick={() => void pickLibrary()}>Change</button></div></Field>
+            <Field label="Backup folder"><div className="row"><input className="inp" value={settings.backupDir} placeholder="No backup yet: choose a Google Drive or OneDrive folder" readOnly /><button type="button" className="btn" onClick={() => void pickBackup()}>Change</button></div></Field>
+            <div className="row">
+              <button type="button" className="btn" disabled={!settings.backupDir || backingUp} onClick={() => void backupNow()}>{backingUp ? <Spinner /> : <CloudUpload size={15} />}Back up now</button>
+              <span className={`hint ${backup?.error ? 'red' : ''}`}>{backup?.error ? `The last backup failed: ${backup.error}` : backup?.at ? `Last backup ${timeAgo(backup.at)}. New and changed files are copied a minute after any change.` : settings.backupDir ? 'Not backed up yet.' : ''}</span>
             </div>
-          </Field>
-          {learning.notes.map((n, i) => (
-            <div key={i} className="check-row"><div className="grow small">{n}</div><button className="btn ghost icon" onClick={() => void updateLearning((l) => ({ ...l, notes: l.notes.filter((_, j) => j !== i) }))}><Trash2 size={14} /></button></div>
-          ))}
-        </section>
+          </Section>
+
+          <Section title="Scanner" hint="The Canon printer, on the same Wi-Fi as the laptop.">
+            <Field label="Printer address">
+              <div className="row">
+                <input className="inp mono" style={{ width: 200 }} value={host} onChange={(e) => setHost(e.target.value)} onBlur={() => { if (host.trim() && host.trim() !== settings.scannerHost) void saveSettings({ scannerHost: host.trim() }) }} />
+                <button type="button" className="btn" disabled={finding} onClick={() => void find()}>{finding ? <Spinner /> : <Search size={15} />}Find printer</button>
+              </div>
+            </Field>
+            <div className="stat">
+              {scanner.state === 'checking' ? <><Spinner /><span className="grow muted">Asking the printer…</span></>
+                : scanner.state === 'down' ? <><Dot tone="r" /><span className="grow red">No printer answered at {settings.scannerHost}.</span></>
+                : <><Dot tone="g" /><span className="grow">The printer answered · {scanner.state === 'ok' ? 'paper in the feeder' : 'no paper in the feeder'}</span></>}
+              <IconBtn icon={<RefreshCw size={15} />} tip="Check again" left onClick={checkScanner} />
+            </div>
+          </Section>
+
+          <Section title="Default grade boundaries" hint="New tests start with these. Each test can change its own.">
+            <Boundaries value={settings.gradeBoundaries} onChange={(b) => void saveSettings({ gradeBoundaries: b })} />
+          </Section>
+
+          <Section title="What MarkDock has learned" hint="Corrections it remembers and notes about how you mark. Sent with every script.">
+            {top.length ? (
+              <table className="t"><tbody>{top.map(([k, n]) => <tr key={k}><td>{k}</td><td className="faint r">{n === 1 ? 'once' : `${n} times`}</td></tr>)}</tbody></table>
+            ) : <p className="hint">Nothing yet. Marks you correct teach it how you write your numbers.</p>}
+            <div>
+              {learning.notes.map((n, i) => (
+                <div key={i} className="nrow"><span className="grow">{n}</span><IconBtn icon={<X size={14} />} tip="Remove" left onClick={() => void updateLearning((l) => ({ ...l, notes: l.notes.filter((_, j) => j !== i) }))} /></div>
+              ))}
+            </div>
+            <div className="row">
+              <input className="inp" placeholder="Add a note about how you mark" aria-label="New note" value={note} onChange={(e) => setNote(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { void updateLearning((l) => ({ ...l, notes: [...l.notes, note.trim()] })); setNote('') } }} />
+              <button type="button" className="btn" disabled={!note.trim()} onClick={() => { void updateLearning((l) => ({ ...l, notes: [...l.notes, note.trim()] })); setNote('') }}>Add</button>
+            </div>
+          </Section>
+
+          <Section title="About" hint="MarkDock reads the marks you write and fills in your marks sheet.">
+            <p className="muted">MarkDock {window.markdock.version}. Scripts are read by Claude Code under your own Claude account; scans and marks stay in your library folder.</p>
+          </Section>
+        </div>
       </div>
-    </div>
+
+      {newLib !== null && (
+        <Modal size="sm" title="Switch library folder?" onClose={() => setNewLib(null)} footer={<>
+          <div className="grow" /><button type="button" className="btn ghost" onClick={() => setNewLib(null)}>Cancel</button>
+          <button type="button" className="btn pri" onClick={() => { void saveSettings({ libraryDir: newLib }).then(() => toast('Library folder changed', 'ok')); setNewLib(null) }}>Switch</button>
+        </>}>
+          <div className="mb">
+            <p>Your current library stays where it is. MarkDock opens the library in the new folder, or starts an empty one there.</p>
+            <Field label="New folder"><input className="inp" value={newLib} readOnly /></Field>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }

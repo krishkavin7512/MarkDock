@@ -28,6 +28,8 @@ const api = {
   removeFiles: (testId: string, names: string[]) => invoke('files:remove', testId, names),
   openFile: (testId: string, name: string) => invoke('files:open', testId, name),
   showFile: (testId: string, name: string) => invoke('files:show', testId, name),
+  placePdfs: (testId: string, items: unknown) => invoke('pdf:place', testId, items),
+  deleteTest: (testId: string) => invoke('test:delete', testId),
   pickFiles: (kind: string) => invoke('pick:files', kind),
   pickFolder: (current?: string) => invoke('pick:folder', current),
 
@@ -41,6 +43,7 @@ const api = {
   cancelScan: () => invoke('scanner:cancel'),
 
   exportExcel: (testId: string) => invoke('export:excel', testId),
+  openExport: () => invoke('export:open'),
   backupNow: () => invoke('backup:now'),
   lastBackup: () => invoke('backup:last'),
   cloudFolders: () => invoke('backup:folders'),

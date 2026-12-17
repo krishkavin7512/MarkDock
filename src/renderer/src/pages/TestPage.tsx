@@ -1,271 +1,270 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, CheckCircle2, Download, FileText, FolderOpen, Loader2, Plus, RefreshCw, ScanLine, Trash2, Upload, X } from 'lucide-react'
-import { paperTotal, structureTotal } from '@shared/marks'
-import type { Question, Script, StoredFile, Test, TestStructure } from '@shared/types'
-import { cleanError, useApp } from '../state'
-import { Empty, Field, Modal, Toggle } from '../components'
+import { useEffect, useState } from 'react'
+import { AlertTriangle, ChevronRight, Download, ExternalLink, FileText, MoreHorizontal, Pencil, RefreshCw, ScanLine, Table2, Trash2, X } from 'lucide-react'
+import { paperTotal, percentage, questionMark, stats, structureTotal } from '@shared/marks'
+import type { TestTab } from '@shared/types'
+import { cleanError, needsCheck, useApp } from '../state'
+import { useScan } from '../scan'
+import { clock, Dot, Empty, Field, fmtDate, IconBtn, Menu, Modal, ownPageUrl, PageView, plural, Spinner, Thumb } from '../components'
 import { MarksSheet, type CellRef } from '../MarksSheet'
-import { PageView } from '../PageView'
 import { Viewer, type ViewerItem } from '../Viewer'
-import { pdfToJpegs, jpegSize } from '../lib/pipeline'
-import { resized } from '../lib/imaging'
-import { refreshIssues, rereadScript } from '../lib/review'
+import { useTestOps, type TestOps } from '../testOps'
+import { markLabel, scriptTone } from '../lib/issues'
+import { ScanTab } from './ScanTab'
+import { CheckTab } from './CheckTab'
+import { PaperTab } from './PaperTab'
 
-type Tab = 'marks' | 'scripts' | 'paper'
-
+/** A test is a workspace: Marks · Scan · Check · Paper. */
 export function TestPage({ testId }: { testId: string }): React.JSX.Element {
-  const { library, updateLibrary, scripts, loadScripts, updateScripts, updateLearning, learning, settings, go, toast } = useApp()
-  const test = library.tests.find((t) => t.id === testId)
-  const cls = library.classes.find((c) => c.id === test?.classId)
-  const [tab, setTab] = useState<Tab>('marks')
-  const [selected, setSelected] = useState<CellRef | null>(null)
-  const [editText, setEditText] = useState<{ ref: CellRef; value: string } | null>(null)
-  const [viewing, setViewing] = useState<{ items: ViewerItem[]; start: number } | null>(null)
+  const { view, go, scripts, loadScripts, syncPdfs, ask, deleteTest, toast } = useApp()
+  const ops = useTestOps(testId)
+  const [details, setDetails] = useState<{ name: string; date: string; paperCode: string } | null>(null)
   const [exporting, setExporting] = useState(false)
-  useEffect(() => { void loadScripts(testId) }, [testId])
-  const list = scripts[testId] ?? []
+  // Files the PDFs of older scripts under the readable Scripts folder too.
+  useEffect(() => { void loadScripts(testId).then(() => syncPdfs(testId)) }, [testId])
 
-  if (!test || !cls || !settings) return <div className="page"><p className="muted">Test not found.</p></div>
+  if (!ops) return <Empty icon={<FileText size={28} />} title="This test is no longer here" />
+  const { test, cls, list } = ops
+  const loaded = scripts[testId] !== undefined
+  const v = view.kind === 'test' ? view : null
+  const tab: TestTab = v?.tab ?? (list.length ? 'marks' : 'scan')
+  const setTab = (t: TestTab): void => go({ kind: 'test', id: testId, tab: t })
+  const toCheck = list.filter(needsCheck).length
+  const max = structureTotal(test.structure)
+  const avg = stats(list.map((s) => percentage(paperTotal(s, test.structure), max))).average
+  const unconfirmed = test.structure.questions.length > 0 && !test.structure.confirmed
 
-  const saveStructure = async (s: TestStructure): Promise<void> => { await updateLibrary((l) => ({ ...l, tests: l.tests.map((t) => (t.id === testId ? { ...t, structure: s } : t)) })) }
-  const patchScript = (id: string, fn: (s: Script) => Script): Promise<Script[]> => updateScripts(testId, (all) => all.map((s) => (s.id === id ? refreshIssues(fn(s), test.structure, cls) : s)))
-
-  const editMark = (scriptId: string, key: string, value: number | null): void => {
-    const sc = list.find((s) => s.id === scriptId)
-    const prev = sc?.marks[key]
-    if (prev && prev.value === value) return
-    if (prev?.source === 'read' && prev.value !== value) void updateLearning((l) => ({ ...l, corrections: [...l.corrections, { at: Date.now(), testId, field: `mark:${key}`, read: String(prev.value), correct: String(value) }].slice(-500) }))
-    void patchScript(scriptId, (s) => ({ ...s, marks: { ...s.marks, [key]: { ...(prev ?? {}), value, confidence: 'high', source: 'teacher' } } }))
+  const exportExcel = async (): Promise<void> => {
+    setExporting(true)
+    try {
+      const path = await window.markdock.exportExcel(testId)
+      if (path) toast('Exported to Excel', 'ok', { sub: path, action: { label: 'Open', run: () => void window.markdock.openExport() } })
+    } catch (e) { toast('Couldn’t export.', 'crit', { sub: cleanError(e) }) } finally { setExporting(false) }
   }
-  const saveText = (): void => {
-    if (!editText) return
-    const { ref, value } = editText
-    void patchScript(ref.scriptId, (s) => (ref.kind === 'overall' ? { ...s, overallRemark: value } : { ...s, remarks: { ...s.remarks, [ref.key]: value } }))
-    setEditText(null)
+  const saveDetails = async (): Promise<void> => {
+    if (!details?.name.trim()) return
+    const renamed = details.name.trim() !== test.name
+    await ops.patchTest({ name: details.name.trim(), date: details.date || undefined, paperCode: details.paperCode.trim() || undefined })
+    setDetails(null)
+    if (renamed) await syncPdfs(testId)
+  }
+  const remove = async (): Promise<void> => {
+    const ok = await ask({
+      title: `Delete ${test.name}?`, confirm: 'Delete test', danger: true,
+      body: <p>{list.length
+        ? <>Its <b style={{ color: 'var(--ink)' }}>{plural(list.length, 'script')}</b>, their marks and PDFs{test.questionPaper || test.markScheme ? ', and its papers' : ''} are deleted.</>
+        : test.questionPaper || test.markScheme ? 'Its papers are deleted.' : 'It has no scripts yet.'} This can’t be undone.</p>
+    })
+    if (!ok) return
+    try { await deleteTest(testId); toast(`${test.name} deleted`, 'ok') } catch (e) { toast(cleanError(e), 'crit') }
   }
 
-  const viewPages = (sc: Script, start = 0): void => {
-    setViewing({ start, items: sc.pages.map((p, i) => ({ key: `${sc.id}-${i}`, label: `Page ${i + 1}`, load: async () => URL.createObjectURL(new Blob([(await window.markdock.readFile(testId, p.file)).slice()], { type: 'image/jpeg' })) })) })
-  }
-
-  const selScript = selected ? list.find((s) => s.id === selected.scriptId) : undefined
-  const selCell = selected && selScript && selected.kind === 'mark' ? selScript.marks[selected.key] : undefined
+  const meta = [fmtDate(test.date), list.length ? plural(list.length, 'script') : 'no scripts yet', list.length ? (toCheck ? `${toCheck} to check` : 'all done') : null, avg !== null ? `class average ${Math.round(avg)}%` : null].filter(Boolean).join(' · ')
 
   return (
-    <div className="page" style={{ maxWidth: 1600 }}>
-      <div className="page-head">
-        <div>
-          <button className="btn ghost" style={{ paddingLeft: 0 }} onClick={() => go({ page: 'library' })}><ArrowLeft size={15} />{cls.name}</button>
-          <h1>{test.name}</h1>
-          <p>{list.length} script{list.length === 1 ? '' : 's'}{list.some((s) => s.status === 'check') ? ` · ${list.filter((s) => s.status === 'check').length} to check` : ''}{test.structure.questions.length ? ` · out of ${structureTotal(test.structure) ?? '?'}` : ''}</p>
-        </div>
-        <div className="row">
-          <button className="btn" disabled={!list.length || exporting} onClick={async () => { setExporting(true); try { const p = await window.markdock.exportExcel(testId); if (p) toast('Exported to Excel', 'ok') } catch (e) { toast(cleanError(e), 'crit') } finally { setExporting(false) } }}>{exporting ? <Loader2 size={16} className="spin" /> : <Download size={16} />}Export to Excel</button>
-          <button className="btn primary" onClick={() => go({ page: 'scan', testId })}><ScanLine size={16} />Scan scripts</button>
-        </div>
-      </div>
-
-      {!test.questionPaper && !test.structure.questions.length && (
-        <div className="banner"><FileText size={18} /><div className="grow">Add the question paper and mark scheme first: MarkDock reads the questions and maximum marks from them, which makes reading the scripts more accurate.</div><button className="btn" onClick={() => setTab('paper')}>Add question paper</button></div>
-      )}
-
-      <div className="tabs">
-        <button className={tab === 'marks' ? 'on' : ''} onClick={() => setTab('marks')}>Marks sheet</button>
-        <button className={tab === 'scripts' ? 'on' : ''} onClick={() => setTab('scripts')}>Scripts ({list.length})</button>
-        <button className={tab === 'paper' ? 'on' : ''} onClick={() => setTab('paper')}>Question paper{test.structure.questions.length && !test.structure.confirmed ? ' (confirm)' : ''}</button>
-      </div>
-
-      {tab === 'marks' && (list.length === 0
-        ? <div className="card"><Empty icon={<ScanLine size={30} />} title="No scripts yet">Scan the marked scripts and the marks appear here as each one is read.</Empty></div>
-        : <MarksSheet test={test} cls={cls} scripts={list} settings={settings} selected={selected} onSelect={setSelected} onEditMark={editMark}
-            onEditText={(ref) => { const sc = list.find((s) => s.id === ref.scriptId); setEditText({ ref, value: ref.kind === 'overall' ? sc?.overallRemark ?? '' : sc?.remarks[ref.key] ?? '' }) }} />)}
-      {tab === 'marks' && list.length > 0 && <p className="muted small" style={{ margin: 0 }}>Click a mark to see where it was read on the paper. Double-click any cell, or start typing, to change it. Amber marks were hard to read; teal ones are yours.</p>}
-
-      {tab === 'scripts' && <ScriptsTab />}
-      {tab === 'paper' && <PaperTab test={test} saveStructure={saveStructure} />}
-
-      {selected && selScript && (
-        <aside className="drawer">
-          <div className="head">
-            <b>{cls.students.find((s) => s.id === selScript.studentId)?.name ?? selScript.readName ?? 'Unknown student'}: {selected.kind === 'mark' ? (selected.key === 'total' ? 'total' : selected.key) : selected.kind === 'overall' ? 'overall remarks' : `remarks for Q${selected.key}`}</b>
-            <button className="btn ghost icon" onClick={() => setSelected(null)}><X size={16} /></button>
+    <>
+      <header className="ph">
+        <div className="crumb"><a onClick={() => go({ kind: 'class', id: cls.id })}>{cls.name}</a><ChevronRight size={12} /></div>
+        <div className="ph-row">
+          <div>
+            <h1>{test.name}</h1>
+            <p className="meta">{meta}</p>
           </div>
-          <div className="body">
-            {selected.kind === 'mark' && (
-              <>
-                <div className="row"><span className="pill accent">{selCell?.value ?? 'no mark'}</span>{selCell?.source === 'teacher' && <span className="pill">typed by you</span>}{selCell?.source === 'read' && <span className={`pill ${selCell.confidence === 'high' ? 'ok' : 'warn'}`}>{selCell.confidence} confidence</span>}</div>
-                {selCell?.note && <div className="notice small">{selCell.note}</div>}
-                {selCell?.page !== undefined && selScript.pages[selCell.page]
-                  ? <PageView testId={testId} page={selScript.pages[selCell.page]} box={selCell.box} onOpen={() => viewPages(selScript, selCell.page)} />
-                  : <p className="muted small">{selected.key === selected.key && /^\d+$/.test(selected.key) && !selCell ? 'Worked out from the part marks.' : 'No place on the paper is recorded for this mark.'}</p>}
-              </>
-            )}
-            {selected.kind !== 'mark' && (
-              <>
-                <p style={{ margin: 0 }}>{selected.kind === 'overall' ? selScript.overallRemark || 'No overall remark.' : selScript.remarks[selected.key] || 'No remarks for this question.'}</p>
-                <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setEditText({ ref: selected, value: selected.kind === 'overall' ? selScript.overallRemark : selScript.remarks[selected.key] ?? '' })}>Edit</button>
-              </>
-            )}
-            <button className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => viewPages(selScript)}>See the whole script ({selScript.pages.length} pages)</button>
+          <div className="acts">
+            <button type="button" className="btn" disabled={!list.length || exporting} onClick={() => void exportExcel()}>{exporting ? <Spinner /> : <Download size={15} />}Export to Excel</button>
+            <Menu button={(t) => <IconBtn icon={<MoreHorizontal size={15} />} tip="More" left onClick={t} />} items={[
+              { label: 'Edit details', icon: <Pencil size={15} />, onClick: () => setDetails({ name: test.name, date: test.date ?? '', paperCode: test.paperCode ?? '' }) },
+              { label: 'Grade boundaries', icon: <Table2 size={15} />, onClick: () => setTab('paper') },
+              { label: 'Delete test', icon: <Trash2 size={15} />, danger: true, divider: true, onClick: () => void remove() }
+            ]} />
           </div>
-        </aside>
-      )}
+        </div>
+        <nav className="tabs">
+          {(['marks', 'scan', 'check', 'paper'] as const).map((k) => (
+            <button key={k} type="button" className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
+              {k[0].toUpperCase() + k.slice(1)}
+              {k === 'check' && toCheck > 0 && <span className="num-s">{toCheck}</span>}
+              {k === 'paper' && unconfirmed && <span className="tag a">Confirm</span>}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-      {editText && (
-        <Modal title={editText.ref.kind === 'overall' ? 'Overall remarks' : `Remarks for Q${editText.ref.key}`} onClose={() => setEditText(null)}>
-          <textarea className="input" rows={6} autoFocus value={editText.value} onChange={(e) => setEditText({ ...editText, value: e.target.value })} />
-          <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setEditText(null)}>Cancel</button><button className="btn primary" onClick={saveText}>Save</button></div>
+      {loaded && tab === 'marks' && <MarksTab ops={ops} />}
+      {tab === 'scan' && <ScanTab ops={ops} />}
+      {loaded && tab === 'check' && <CheckTab ops={ops} />}
+      {tab === 'paper' && <PaperTab ops={ops} />}
+
+      {details && (
+        <Modal title="Edit details" onClose={() => setDetails(null)} footer={<>
+          <div className="grow" /><button type="button" className="btn ghost" onClick={() => setDetails(null)}>Cancel</button>
+          <button type="button" className="btn pri" disabled={!details.name.trim()} onClick={() => void saveDetails()}>Save</button>
+        </>}>
+          <div className="mb">
+            <Field label="Test name"><input className="inp" autoFocus value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></Field>
+            <div className="grid2">
+              <Field label="Date"><input className="inp" type="date" value={details.date} onChange={(e) => setDetails({ ...details, date: e.target.value })} /></Field>
+              <Field label={<>Paper code <span className="faint">(optional)</span></>}><input className="inp mono" value={details.paperCode} onChange={(e) => setDetails({ ...details, paperCode: e.target.value })} /></Field>
+            </div>
+            <p className="hint">Renaming the test renames its folder of scripts too.</p>
+          </div>
         </Modal>
       )}
-      {viewing && <Viewer items={viewing.items} start={viewing.start} onClose={() => setViewing(null)} />}
-    </div>
+    </>
   )
+}
 
-  function ScriptsTab(): React.JSX.Element {
-    const [busy, setBusy] = useState<string | null>(null)
-    if (!list.length) return <div className="card"><Empty icon={<ScanLine size={30} />} title="No scripts yet">Scan the marked scripts, or import a scanned PDF from the Scan page.</Empty></div>
+/* ------------------------------------------------------------------ Marks */
+
+function MarksTab({ ops }: { ops: TestOps }): React.JSX.Element {
+  const { view, go, queue } = useApp()
+  const { batches } = useScan()
+  const { test, cls, list } = ops
+  const v = view.kind === 'test' ? view : null
+  const [selected, setSelected] = useState<CellRef | null>(v?.scriptId && v.key ? { scriptId: v.scriptId, key: v.key, kind: 'mark' } : null)
+  const [panel, setPanel] = useState<string | null>(v?.scriptId ?? null)
+  const [remarks, setRemarks] = useState(false)
+  const [editingWhat, setEditingWhat] = useState<string | null>(null)
+  const [editText, setEditText] = useState<{ ref: CellRef; value: string } | null>(null)
+
+  if (!list.length) {
     return (
-      <div className="card">
-        <table className="table">
-          <thead><tr><th>Student</th><th>Read as</th><th>Pages</th><th>Total</th><th>Status</th><th /></tr></thead>
-          <tbody>
-            {list.map((sc) => (
-              <tr key={sc.id}>
-                <td>
-                  <select className="select" style={{ minWidth: 190 }} value={sc.studentId ?? ''} onChange={(e) => {
-                    const id = e.target.value || null
-                    if (id && sc.readName) void updateLibrary((l) => ({ ...l, classes: l.classes.map((c) => (c.id === cls!.id ? { ...c, students: c.students.map((st) => (st.id === id && !st.aliases.includes(sc.readName!) && st.name !== sc.readName ? { ...st, aliases: [...st.aliases, sc.readName!] } : st)) } : c)) }))
-                    void patchScript(sc.id, (s) => ({ ...s, studentId: id }))
-                  }}>
-                    <option value="">Not matched</option>
-                    {cls!.students.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
-                  </select>
-                </td>
-                <td className="muted">{sc.readName ?? '–'}</td>
-                <td>{sc.pages.length}</td>
-                <td>{paperTotal(sc, test!.structure) ?? '–'}</td>
-                <td><span className={`pill ${sc.status === 'ok' ? 'ok' : sc.status === 'check' ? 'warn' : sc.status === 'error' ? 'crit' : ''}`}>{sc.status === 'ok' ? 'Done' : sc.status === 'check' ? 'To check' : sc.status === 'reading' ? 'Reading…' : sc.status === 'error' ? 'Failed' : 'Waiting'}</span></td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button className="btn ghost" onClick={() => viewPages(sc)}>Pages</button>
-                  {sc.pdf && <button className="btn ghost icon" title="Open the PDF" onClick={() => void window.markdock.openFile(testId, sc.pdf!)}><FolderOpen size={15} /></button>}
-                  <button className="btn ghost icon" title="Read again with Claude" disabled={busy === sc.id} onClick={async () => {
-                    setBusy(sc.id)
-                    try { const next = await rereadScript(sc, test!, cls!, learning, saveStructure); await updateScripts(testId, (all) => all.map((s) => (s.id === sc.id ? next : s))); toast('Read again', 'ok') } catch (e) { toast(cleanError(e), 'crit') } finally { setBusy(null) }
-                  }}>{busy === sc.id ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}</button>
-                  <button className="btn ghost icon" title="Delete this script" onClick={() => { if (confirm('Delete this script and its marks?')) void updateScripts(testId, (all) => all.filter((s) => s.id !== sc.id)).then(() => window.markdock.removeFiles(testId, [...sc.pages.map((p) => p.file), ...(sc.pdf ? [sc.pdf] : [])])) }}><Trash2 size={15} /></button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="pane">
+        <Empty icon={<Table2 size={28} />} title="No scripts yet" action={<button type="button" className="btn pri" onClick={() => go({ kind: 'test', id: test.id, tab: 'scan' })}><ScanLine size={15} />Go to Scan</button>}>
+          Scan the marked scripts and the marks fill in here, student by student.
+        </Empty>
       </div>
     )
   }
-}
 
-/* ------------------------------------------------------------------ question paper and structure */
-
-function PaperTab({ test, saveStructure }: { test: Test; saveStructure: (s: TestStructure) => Promise<void> }): React.JSX.Element {
-  const { updateLibrary, toast } = useApp()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [draft, setDraft] = useState<TestStructure>(test.structure)
-  useEffect(() => setDraft(test.structure), [test.structure])
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(test.structure), [draft, test.structure])
-
-  const addPaper = async (kind: 'questionPaper' | 'markScheme'): Promise<void> => {
-    const files = await window.markdock.pickFiles('papers')
-    if (!files.length) return
-    setBusy(kind)
-    try {
-      const prefix = kind === 'questionPaper' ? 'qp' : 'ms'
-      const jpegs: Uint8Array[] = []
-      for (const f of files) jpegs.push(...(f.ext === '.pdf' ? await pdfToJpegs(f.bytes) : [f.bytes]))
-      const pages: { file: string; width: number; height: number }[] = []
-      for (let i = 0; i < jpegs.length; i++) {
-        const file = `papers/${prefix}-${String(i + 1).padStart(2, '0')}.jpg`
-        await window.markdock.writeFile(test.id, file, jpegs[i])
-        pages.push({ file, ...(await jpegSize(jpegs[i])) })
-      }
-      const pdf = `papers/${kind === 'questionPaper' ? 'Question paper' : 'Mark scheme'}.pdf`
-      await window.markdock.buildPdf(test.id, pdf, pages, 170)
-      const stored: StoredFile = { file: pdf, pages: pages.length, addedAt: Date.now() }
-      await updateLibrary((l) => ({ ...l, tests: l.tests.map((t) => (t.id === test.id ? { ...t, [kind]: stored } : t)) }))
-      toast(`${kind === 'questionPaper' ? 'Question paper' : 'Mark scheme'} added (${pages.length} pages)`, 'ok')
-    } catch (e) { toast(cleanError(e), 'crit') } finally { setBusy(null) }
+  const working = batches.find((b) => b.testId === test.id && b.state === 'working')
+  const p = working?.progress
+  const read = list.filter((s) => s.status !== 'reading' && s.status !== 'queued').length
+  const textOf = (ref: CellRef): string => { const sc = list.find((s) => s.id === ref.scriptId); return ref.kind === 'overall' ? sc?.overallRemark ?? '' : sc?.remarks[ref.key] ?? '' }
+  const saveText = (): void => {
+    if (!editText) return
+    const { ref, value } = editText
+    void ops.patchScript(ref.scriptId, (s) => (ref.kind === 'overall' ? { ...s, overallRemark: value } : { ...s, remarks: { ...s.remarks, [ref.key]: value } }))
+    setEditText(null)
   }
 
-  const readStructure = async (): Promise<void> => {
-    setBusy('read')
-    try {
-      const load = async (prefix: string, n: number): Promise<{ name: string; data: Uint8Array }[]> => {
-        const out: { name: string; data: Uint8Array }[] = []
-        for (let i = 0; i < n; i++) out.push({ name: `${prefix}-${String(i + 1).padStart(2, '0')}.jpg`, data: (await resized(await window.markdock.readFile(test.id, `papers/${prefix}-${String(i + 1).padStart(2, '0')}.jpg`), 1000, 0.8)).data })
-        return out
-      }
-      const r = await window.markdock.readStructure(await load('qp', test.questionPaper?.pages ?? 0), await load('ms', test.markScheme?.pages ?? 0))
-      if (!r.ok) throw new Error(r.message)
-      const a = r.data
-      const s: TestStructure = {
-        total: a.total, choiceNote: a.choiceNote ?? undefined, confirmed: false, source: 'question-paper',
-        questions: a.questions.map((q): Question => ({ id: q.id, label: q.label || `Q${q.id}`, max: q.max, essay: q.essay, prompt: q.prompt ?? undefined, parts: q.parts.map((p) => ({ id: p.id, label: p.label || p.id, max: p.max })) }))
-      }
-      await saveStructure(s)
-      if (a.paperCode && !test.paperCode) await updateLibrary((l) => ({ ...l, tests: l.tests.map((t) => (t.id === test.id ? { ...t, paperCode: a.paperCode ?? undefined } : t)) }))
-      toast(`Found ${s.questions.length} questions. Check them below, then confirm.`, 'ok')
-    } catch (e) { toast(cleanError(e), 'crit') } finally { setBusy(null) }
+  let bar: React.JSX.Element
+  if (editingWhat) bar = <><span className="muted">Editing {editingWhat}</span><span className="faint">Enter saves · Esc cancels</span><span className="grow" /></>
+  else if (working && queue.pausedUntil) bar = <><Dot tone="a" /><span className="amb">Waiting for Claude · {Number.isFinite(queue.pausedUntil) ? `carries on at ${clock(queue.pausedUntil)}` : 'signed out'}</span><span className="grow" /><span className="faint">{read} of {list.length} read</span></>
+  else if (working) {
+    bar = <>
+      <Spinner /><span>{p?.stage === 'Reading marks' ? `Reading marks · student ${Math.min(p.done + 1, p.total)} of ${p.total}` : p?.stage === 'Sorting pages into students' ? 'Sorting the pages into students' : 'Looking at the pages'}</span>
+      <div className={`prog ${p?.stage === 'Reading marks' ? '' : 'run'}`} style={{ width: 160 }}><i style={{ width: p && p.total ? `${(p.done / p.total) * 100}%` : '30%' }} /></div>
+      <span className="grow" /><span className="faint">Rows fill in as each student is read</span>
+    </>
+  } else {
+    bar = <>
+      <span className="muted">{plural(list.length, 'script')}</span><span className="faint">·</span>
+      <span className="faint">Grey: read by Claude</span><span className="faint">·</span>
+      <span style={{ color: '#fff' }}>White: typed by you</span><span className="faint">·</span>
+      <span className="amb">Amber: unsure</span><span className="grow" />
+    </>
   }
-
-  const setQ = (i: number, patch: Partial<Question>): void => setDraft((d) => ({ ...d, questions: d.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) }))
-  const num = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
   return (
-    <div className="grid cols-2" style={{ alignItems: 'start' }}>
-      <section className="card stack">
-        <h2>Papers</h2>
-        {(['questionPaper', 'markScheme'] as const).map((k) => (
-          <div key={k} className="check-row">
-            <FileText size={18} />
-            <div className="grow"><b>{k === 'questionPaper' ? 'Question paper' : 'Mark scheme'}</b><div className="small muted">{test[k] ? `${test[k]!.pages} pages` : 'Not added'}</div></div>
-            {test[k] && <button className="btn ghost" onClick={() => void window.markdock.openFile(test.id, test[k]!.file)}>Open</button>}
-            <button className="btn" disabled={!!busy} onClick={() => void addPaper(k)}>{busy === k ? <Loader2 size={15} className="spin" /> : <Upload size={15} />}{test[k] ? 'Replace' : 'Add'}</button>
-          </div>
-        ))}
-        <button className="btn primary" disabled={!test.questionPaper || !!busy} onClick={() => void readStructure()}>{busy === 'read' ? <Loader2 size={16} className="spin" /> : null}Read the questions and marks with Claude</button>
-        <p className="muted small" style={{ margin: 0 }}>Add the question paper as a PDF, photos or a scan. MarkDock works out every question, its parts and their maximum marks. Without a question paper it learns them from the first scripts.</p>
-      </section>
-
-      <section className="card stack">
-        <div className="card-head" style={{ marginBottom: 0 }}>
-          <h2>Questions and marks</h2>
-          {draft.confirmed && !dirty ? <span className="pill ok"><CheckCircle2 size={13} />Confirmed</span> : draft.questions.length ? <span className="pill warn">Not confirmed</span> : null}
-        </div>
-        {draft.choiceNote && <div className="notice small">{draft.choiceNote}</div>}
-        {draft.questions.length === 0 ? <p className="muted small">No questions yet.</p> : (
-          <table className="table">
-            <thead><tr><th style={{ width: 70 }}>Question</th><th style={{ width: 80 }}>Max</th><th>Parts (id: max)</th><th style={{ width: 70 }}>Essay</th><th /></tr></thead>
-            <tbody>
-              {draft.questions.map((q, i) => (
-                <tr key={i}>
-                  <td><input className="input" value={q.id} onChange={(e) => setQ(i, { id: e.target.value, label: `Q${e.target.value}` })} /></td>
-                  <td><input className="input" value={q.max ?? ''} onChange={(e) => setQ(i, { max: num(e.target.value) })} /></td>
-                  <td><input className="input" placeholder="e.g. 1a: 2, 1b: 3" value={q.parts.map((p) => `${p.id}${p.max !== null ? `: ${p.max}` : ''}`).join(', ')}
-                    onChange={(e) => setQ(i, { parts: e.target.value.split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [id, m] = x.split(':').map((y) => y.trim()); return { id, label: id, max: m ? Number(m) : null } }) })} /></td>
-                  <td><Toggle on={!!q.essay} onChange={(v) => setQ(i, { essay: v })} label="" /></td>
-                  <td><button className="btn ghost icon" onClick={() => setDraft((d) => ({ ...d, questions: d.questions.filter((_, j) => j !== i) }))}><Trash2 size={14} /></button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="row">
-          <button className="btn" onClick={() => setDraft((d) => ({ ...d, questions: [...d.questions, { id: String(d.questions.length + 1), label: `Q${d.questions.length + 1}`, max: null, parts: [] }] }))}><Plus size={15} />Add question</button>
-          <Field label="Paper total"><input className="input" style={{ width: 100 }} value={draft.total ?? ''} onChange={(e) => setDraft((d) => ({ ...d, total: num(e.target.value) }))} /></Field>
-        </div>
-        <div className="row">
-          <button className="btn primary" disabled={!draft.questions.length} onClick={() => void saveStructure({ ...draft, confirmed: true, source: draft.source === 'none' ? 'manual' : draft.source }).then(() => toast('Questions confirmed', 'ok'))}>Confirm questions and marks</button>
-          {dirty && <button className="btn" onClick={() => setDraft(test.structure)}>Undo changes</button>}
-        </div>
-      </section>
+    <div className="pane p0">
+      <div className="tbar">
+        {bar}
+        <label className="check"><input type="checkbox" checked={remarks} onChange={(e) => setRemarks(e.target.checked)} />Show remarks</label>
+      </div>
+      <div className="sw">
+        <MarksSheet test={test} cls={cls} scripts={list} boundaries={ops.boundaries} remarks={remarks} selected={selected}
+          onSelect={(c) => { setSelected(c); setPanel(c.scriptId) }}
+          onStudent={(id) => { setSelected(null); setPanel(id) }}
+          onEditMark={ops.editMark} onEditing={setEditingWhat}
+          onEditText={(ref) => setEditText({ ref, value: textOf(ref) })} />
+      </div>
+      {panel && list.some((s) => s.id === panel) && (
+        <StudentPanel ops={ops} scriptId={panel} cell={selected?.scriptId === panel && selected.kind === 'mark' ? selected.key : null}
+          onClose={() => { setPanel(null); setSelected(null) }}
+          onEditText={(ref) => setEditText({ ref, value: textOf(ref) })} />
+      )}
+      {editText && (
+        <Modal title={editText.ref.kind === 'overall' ? 'Overall remarks' : `Remarks for ${markLabel(editText.ref.key, test)}`} onClose={() => setEditText(null)} footer={<>
+          <div className="grow" /><button type="button" className="btn ghost" onClick={() => setEditText(null)}>Cancel</button>
+          <button type="button" className="btn pri" onClick={saveText}>Save</button>
+        </>}>
+          <div className="mb"><textarea className="inp" rows={6} autoFocus style={{ fontFamily: 'var(--font)', fontSize: 13 }} value={editText.value} onChange={(e) => setEditText({ ...editText, value: e.target.value })} /></div>
+        </Modal>
+      )}
     </div>
+  )
+}
+
+/** A student's script beside the sheet: the pages, the marks with her remarks, and what can be done with it. */
+function StudentPanel({ ops, scriptId, cell, onClose, onEditText }: { ops: TestOps; scriptId: string; cell: string | null; onClose: () => void; onEditText: (r: CellRef) => void }): React.JSX.Element {
+  const { test, cls, list } = ops
+  const sc = list.find((s) => s.id === scriptId)!
+  const [viewing, setViewing] = useState<number | null>(null)
+  const st = cls.students.find((s) => s.id === sc.studentId)
+  const status = sc.status === 'ok' ? 'Done' : sc.status === 'check' ? 'To check' : sc.status === 'error' ? 'Couldn’t read' : 'Reading'
+  const busy = ops.busy[sc.id] || sc.status === 'reading' || sc.status === 'queued'
+  const c = cell ? sc.marks[cell] : undefined
+  const items: ViewerItem[] = sc.pages.map((p, i) => ({ key: `${sc.id}-${i}`, label: `Page ${i + 1}`, load: () => ownPageUrl(test.id, p.file) }))
+  const unsure = (key: string): boolean => { const m = sc.marks[key]; return m?.source === 'read' && m.confidence !== 'high' }
+
+  return (
+    <aside className="panel" aria-label="Student">
+      <div className="pnh">
+        <div>
+          <b className={st ? '' : 'amb'}>{st?.name ?? 'Unknown student'}</b>
+          <p className="meta"><Dot tone={scriptTone(sc)} />{status}{sc.readName && sc.readName !== st?.name ? ` · written as “${sc.readName}”` : ''} · {plural(sc.pages.length, 'page')}</p>
+        </div>
+        <IconBtn icon={<X size={15} />} tip="Close" left onClick={onClose} />
+      </div>
+      <div className="pnb">
+        {cell ? (
+          <div className="stack" style={{ gap: 10 }}>
+            {c?.page !== undefined && sc.pages[c.page]
+              ? <PageView testId={test.id} page={sc.pages[c.page]} box={c.box} onOpen={() => setViewing(c.page!)} />
+              : <p className="hint">{c ? 'No place on the paper is recorded for this mark.' : 'Worked out from the part marks.'}</p>}
+            {c && unsure(cell) && <div className="note a"><AlertTriangle size={15} /><div><b>{markLabel(cell, test)}: read as {c.value ?? 'nothing'}.</b> Claude wasn’t sure{c.note ? `: ${c.note}` : ''}. Type the right mark in the sheet, or press Looks right in Check.</div></div>}
+            {c?.source === 'teacher' && <p className="hint">You typed this mark.</p>}
+          </div>
+        ) : (
+          <>
+            <h4 style={{ marginTop: 0 }}>Pages</h4>
+            <div className="thumbs">{sc.pages.map((p, i) => <Thumb key={i} testId={test.id} page={p} n={i + 1} onClick={() => setViewing(i)} />)}</div>
+          </>
+        )}
+        <h4>Marks and remarks</h4>
+        {test.structure.questions.map((q) => {
+          const total = questionMark(sc, q)
+          return (
+            <div key={q.id} className="pq">
+              <div className="pq-h">
+                <b>{q.label}</b>
+                <span className="num">
+                  {q.parts.length > 0 && <>{q.parts.map((p, k) => <span key={p.id}>{k > 0 && ' + '}<span className={unsure(p.id) ? 'amb' : ''}>{sc.marks[p.id]?.value ?? '–'}</span></span>)} = </>}
+                  <b className={unsure(q.id) ? 'amb' : ''}>{total ?? '–'}</b>
+                </span>
+              </div>
+              <p className="rem" style={{ cursor: 'pointer' }} title="Click to change" onClick={() => onEditText({ scriptId: sc.id, key: q.id, kind: 'remark' })}>
+                {sc.remarks[q.id] ? `“${sc.remarks[q.id]}”` : <span className="faint">No remark</span>}
+              </p>
+            </div>
+          )
+        })}
+        <h4>Overall</h4>
+        <p className="rem" style={{ cursor: 'pointer' }} title="Click to change" onClick={() => onEditText({ scriptId: sc.id, key: 'overall', kind: 'overall' })}>
+          {sc.overallRemark ? `“${sc.overallRemark}”` : <span className="faint">No overall remark</span>}
+        </p>
+      </div>
+      <div className="pnf">
+        <select className="inp sm" aria-label="Student" value={sc.studentId ?? ''} onChange={(e) => void ops.setStudent(sc, e.target.value || null)}>
+          <option value="">Unknown student</option>
+          {cls.students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <button type="button" className="btn" disabled={busy} onClick={() => void ops.reread(sc)}>{busy ? <Spinner /> : <RefreshCw size={15} />}Read again</button>
+        <button type="button" className="btn" disabled={!sc.pdf} onClick={() => sc.pdf && void window.markdock.openFile(test.id, sc.pdf)}><ExternalLink size={15} />Open PDF</button>
+        <span className="grow" />
+        <IconBtn icon={<Trash2 size={15} />} tip="Delete script" left onClick={() => void ops.deleteScript(sc)} />
+      </div>
+      {viewing !== null && <Viewer items={items} start={viewing} onClose={() => setViewing(null)} />}
+    </aside>
   )
 }

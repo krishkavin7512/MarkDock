@@ -18,8 +18,10 @@ It was built by her son (the repo owner) in a long Claude Code session; this fil
 2. **A pile can go in back to front.** `bestStack` in `src/shared/order.ts` scores the scan order and its reverse (and every duplex interleaving) by printed page numbers and where the name pages fall.
 3. **Only marked pages are sent** (red-ink detection + the first page, max 14) to save her Pro usage. The prompt must say which script pages were left out, otherwise Claude reports "pages missing". `readScript(..., pages: { total, sent })` does this.
 4. Remarks = her written comments only, not one-word spelling corrections.
-5. The Scan page stays mounted (hidden) so scans/batches survive page switches; it is created before the library loads, so its chosen test falls back to the newest test.
+5. Scanning lives in `ScanProvider` (`src/renderer/src/scan.tsx`), above the pages, so a scan or a pile being read survives moving between tests and pages. Piles on the Scan tab are rebuilt from each script's `batchId`, so they survive a restart too. Retrying a pile deletes the scripts it made first (no duplicates).
 6. PowerShell 5.1 mangles JSON passed as an argument; always spawn from Node.
+7. Readable PDFs are moved only by `placePdfs` in `src/main/store.ts` (two-step renames, never overwriting a file no script owns). The renderer calls `syncPdfs(testId)` after anything that changes a name; don't write script PDFs anywhere else.
+8. A group of pages with no name page, page numbers starting again, or a second name is **not** read: it gets a `filing` issue (`src/shared/filing.ts`) and waits for her on Check ("Whose pages are these?").
 
 ## Stack and commands
 
@@ -30,9 +32,11 @@ npm install                      # if Electron's binary is missing: node node_mo
 npm run dev                      # dev app (add -w via `npx electron-vite dev -w` to restart main on changes)
 npm run typecheck                # node + web tsconfigs
 npm test                         # vitest: test/*.test.ts
-npm run dist                     # release/MarkDock-Setup-<version>.exe (NSIS, per-user, unsigned)
+npm run dist                     # release/MarkDock-Setup-<version>.exe (NSIS, per-user, unsigned; silent install: /S)
 node scripts/make-icons.mjs      # redraws build/icon.ico, build/icon.png, renderer icon
 ```
+To try the app on a copy of a library without touching hers: set `MARKDOCK_DATA=<folder>` (settings, and so the library choice, are kept there) and run `./node_modules/electron/dist/electron.exe .` after `npm run build`.
+
 `npm run prepare-assets` (runs before dev/build) downloads Tesseract models (eng fast + osd) into `resources/tessdata` and copies pdf.js assets; both are git-ignored.
 
 ## Layout
@@ -40,12 +44,19 @@ node scripts/make-icons.mjs      # redraws build/icon.ico, build/icon.png, rende
 - `src/shared/`: code both sides use. `types.ts` (Library, Test, TestStructure, Script, MarkCell, Issue, Learning, Settings…), `ai.ts` (Claude answer shapes), `marks.ts` (question mark = written total else sum of parts; paper total; sum checks; %, grades, ranks, stats), `names.ts` (fuzzy name match, aliases), `reading.ts` (Claude answer → Script: key normalising, remarks grouping, issues, structure growth, learning notes), `order.ts` (pairing two feeder passes by printed page numbers), `escl.ts` (scanner protocol).
 - `src/main/`: `index.ts` (window, IPC, Claude queue, scanner, export, backup), `claude.ts`, `jobs.ts`, `store.ts` (settings in userData; library JSON in her library folder; backup mirror), `excel.ts` (exceljs export), `scanner/` (eSCL client + discovery, from PrintDock), `services/pdf.ts` (PDF building + Tesseract OCR).
 - `src/preload/`: `window.markdock` API (`api.d.ts` is the contract).
-- `src/renderer/src/`: `App.tsx` (shell, nav, Claude pause banner), `state.tsx` (context: settings, library, scripts cache, learning, queue, nav, toasts), `pages/` (Setup, Home, Library, TestPage, Scan, Check, Settings), `MarksSheet.tsx`, `PageView.tsx` (page + highlight box), `FeederGuide.tsx` (turn-the-stack animation), `Viewer.tsx`, `lib/pipeline.ts` (batch → students → marks), `lib/review.ts` (re-check after edits, approve, read again), `lib/roster.ts`, `lib/imaging.ts`, `lib/document.ts`.
+- `src/shared/files.ts` (safe file names, unique PDF names), `filing.ts` (does a page group clearly belong to one student?).
+- `src/renderer/src/` (v0.2 redesign, see docs/REDESIGN.md):
+  - `App.tsx`: shell. Sidebar (year menu, New test, Needs checking, classes and their tests, Settings, Claude status line), the amber paused bar, toasts, the ask() dialog, routing by `view`.
+  - `state.tsx`: context. Settings, library, scripts cache, learning, queue, `view`/`go()` (remembers the last view), toasts, `ask()`, `openNewTest()`, `syncPdfs()`, deleting tests and classes.
+  - `scan.tsx`: `ScanProvider`, the scanner and the piles (survives navigation).
+  - `pages/`: `ClassPage` (Tests, Students), `TestPage` (tabs Marks, Scan, Check, Paper; Export; More menu), `ScanTab`, `CheckTab` (fixes per issue, Whose pages are these?), `PaperTab`, `NeedsPage`, `Settings`, `Setup` (7 steps).
+  - `NewTest.tsx` (the 4-step window), `MarksSheet.tsx`, `QuestionsTable.tsx`, `testOps.tsx` (`useTestOps`: edit marks, set student, read again, refile, delete), `components.tsx` (Modal, Menu, IconBtn, Thumb, PageView, Boundaries…), `FeederGuide.tsx`, `Viewer.tsx`, `styles.css` (tokens and every class).
+  - `lib/`: `pipeline.ts` (pile → students → marks), `review.ts` (re-check after edits, approve, read again, split), `papers.ts` (question paper and mark scheme files and reading), `issues.ts` (reason text per script), `roster.ts`, `imaging.ts`, `document.ts`.
 
 ## Data on disk (her laptop)
 
 - Settings: `%APPDATA%\markdock\settings.json` (library folder, backup folder, scanner IP, model, grade boundaries, setupDone, current year).
-- Library folder (default `Documents\MarkDock Library`): `library.json` (years, classes with students + aliases, tests with structure and paper files), `learning.json` (her corrections + notes), `tests\<testId>\scripts.json`, `pages\`, `scripts\<Student>.pdf`, `papers\` (question paper / mark scheme JPEGs + PDFs), `batches\<batchId>\raw-*.jpg` (raw scans kept so nothing needs rescanning).
+- Library folder (default `Documents\MarkDock Library`): `library.json` (years, classes with students + aliases, tests with structure and paper files), `learning.json` (her corrections + notes), `tests\<testId>\scripts.json`, `pages\`, `papers\` (question paper / mark scheme JPEGs + PDFs), `batches\<batchId>\raw-*.jpg` (raw scans kept so nothing needs rescanning). Readable script PDFs: `Scripts\<year>\<class>\<test>\<Student>.pdf` (v0.1 kept them in `tests\<id>\scripts\`; v0.2 moves them when a test opens).
 - Backup: a mirror of the library folder in `<backup>\MarkDock Backup`, one minute after any change (new/changed files only).
 - Student data never leaves the laptop except page images sent to Claude under her own account. Never commit sample papers or library data.
 
@@ -61,15 +72,21 @@ Phase 1 is done and was tested in the dev app on the owner's laptop:
 - Claude read her red comment on a marked sample and matched the name to the class list;
 - 19 unit tests; the installer builds.
 
+**v0.2 redesign: built on 17 Dec 2026** (spec [docs/REDESIGN.md](docs/REDESIGN.md), mockup [docs/mockup/index.html](docs/mockup/index.html)). Driven in the built app on a scratch copy of the sample library: every screen renders; New test (with papers skipped), Create, Delete test, the Check fixes UI, Settings and all 7 Setup steps work; v0.1 PDFs moved into `Scripts\…`. 28 unit tests. Installer `MarkDock-Setup-0.2.0.exe` installs and opens.
+
+**Not yet tested in v0.2:** a real scan through the new Scan tab, New test with a real question paper read by Claude, filing two students' pages on Check, and the register-photo flow. These use the same main-process code as v0.1, but the screens around them are new.
+
 **Not yet tested:** real scans of scripts with numeric marks (circled question marks, R/W component marks, totals). The samples available were mostly unmarked. The first thing to do on her laptop: scan 3 to 5 scripts she has marked, compare the marks sheet with her paper totals, and tune the `scriptJob` prompt in `src/main/jobs.ts` if needed. Two-pass scanning through the real feeder is also untested end to end; the pairing logic has unit tests only.
 
-## NEXT: build the redesign (v0.2)
+## The redesign (v0.2): built
 
-The owner agreed a full UI/UX redesign on 16 Dec 2026. **Build it next, before Phase 2.**
+The owner agreed a full UI/UX redesign on 16 Dec 2026 and it was built on 17 Dec 2026. Keep new screens in this style.
 - Spec: [docs/REDESIGN.md](docs/REDESIGN.md). Decisions D1 to D18, tokens, components, every screen, behaviour and data-model changes, build order, done-when list.
 - Mockup: [docs/mockup/index.html](docs/mockup/index.html). Open it in a browser; the list on the left has all 72 screens and states (setup, classes, new test, marks, scan, check, paper, settings, Claude paused, errors) with sample data.
 - In short: dark only (Vercel palette, Geist fonts), flat with 4px/6px corners and no pills, colour only for status (amber unsure, red error, green done); a Linear-style sidebar (year, New test, Needs checking, classes and their tests, Settings) with no Home page; each test is a workspace with tabs Marks, Scan, Check, Paper; New test is a 4-step window that asks for the question paper and mark scheme up front; per-test grade boundaries; pages filed automatically under each student; unclear filing goes to Check as "Whose pages are these?"; readable PDF folders; no keyboard shortcuts.
-- After building, update docs/HOW-IT-WORKS.md for the new navigation.
+- docs/HOW-IT-WORKS.md describes the v0.2 screens.
+
+**Next:** test the untested flows above with real marked scripts on her laptop, tune the `scriptJob` prompt if marks are misread, then Phase 2.
 
 ## Roadmap (agreed with the owner)
 
