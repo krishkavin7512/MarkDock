@@ -37,6 +37,12 @@ node scripts/make-icons.mjs      # redraws build/icon.ico, build/icon.png, rende
 ```
 To try the app on a copy of a library without touching hers: set `MARKDOCK_DATA=<folder>` (settings, and so the library choice, are kept there) and run `./node_modules/electron/dist/electron.exe .` after `npm run build`.
 
+### README, website and releases
+
+- [README.md](README.md) is the GitHub landing page. [docs/index.html](docs/index.html) is the website, https://krishkavin7512.github.io/MarkDock/ (GitHub Pages from `main` `/docs`, with `docs/.nojekyll`; Geist fonts copied into `docs/assets/fonts` under the OFL; the mockup is served at `/mockup/`).
+- Screenshots in `docs/images/` are the real app on a demo library of made-up students and synthetic pages: `npm run build`, then `./node_modules/electron/dist/electron.exe scripts/make-demo.cjs <dir>`, then run the app with `MARKDOCK_DATA=<dir>/data`. Capture at 1440×900 and save them 1600 px wide. **The repo is public: never put her library, real student names or real handwriting in anything committed.**
+- Releasing: bump `version` in package.json, `npm run dist`, then `gh release create vX.Y.Z release/MarkDock-Setup-X.Y.Z.exe`. The website finds the newest installer by itself (GitHub API), but the README's download badge and install link, and the fallback links in docs/index.html, name the version: update them too.
+
 `npm run prepare-assets` (runs before dev/build) downloads Tesseract models (eng fast + osd) into `resources/tessdata` and copies pdf.js assets; both are git-ignored.
 
 ## Layout
@@ -72,7 +78,7 @@ Phase 1 is done and was tested in the dev app on the owner's laptop:
 - Claude read her red comment on a marked sample and matched the name to the class list;
 - 19 unit tests; the installer builds.
 
-**v0.2 redesign: built on 17 Dec 2026** (spec [docs/REDESIGN.md](docs/REDESIGN.md), mockup [docs/mockup/index.html](docs/mockup/index.html)). Driven in the built app on a scratch copy of the sample library: every screen renders; New test (with papers skipped), Create, Delete test, the Check fixes UI, Settings and all 7 Setup steps work; v0.1 PDFs moved into `Scripts\…`. 28 unit tests. Installer `MarkDock-Setup-0.2.0.exe` installs and opens.
+**v0.2 redesign: built on 17 Dec 2026** (spec [docs/REDESIGN.md](docs/REDESIGN.md), mockup [docs/mockup/index.html](docs/mockup/index.html)). Driven in the built app on a scratch copy of the sample library: every screen renders; New test (with papers skipped), Create, Delete test, the Check fixes UI, Settings and all 7 Setup steps work; v0.1 PDFs moved into `Scripts\…`. 28 unit tests. Installer `MarkDock-Setup-0.2.0.exe` installs and opens; released as [v0.2.0](https://github.com/krishkavin7512/MarkDock/releases/tag/v0.2.0) the same day, with the new README and website.
 
 **Not yet tested in v0.2:** a real scan through the new Scan tab, New test with a real question paper read by Claude, filing two students' pages on Check, and the register-photo flow. These use the same main-process code as v0.1, but the screens around them are new.
 

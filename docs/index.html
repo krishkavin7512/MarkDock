@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarkDock · Scan the marked scripts. The marks sheet fills itself.</title>
+<meta name="description" content="A free Windows app for teachers who mark by hand. MarkDock reads the marks and remarks off scanned answer scripts with Claude, files every page under the right student, and builds a marks sheet you can check and export to Excel.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MarkDock · The marks sheet fills itself">
+<meta property="og:description" content="Scan hand-marked answer scripts. MarkDock reads every mark and remark, files the pages under each student, and builds the marks sheet. Free for Windows.">
+<meta property="og:url" content="https://krishkavin7512.github.io/MarkDock/">
+<meta property="og:image" content="https://krishkavin7512.github.io/MarkDock/images/marks.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/fonts/geist-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/geist-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: 'Geist'; font-weight: 400; font-display: swap; src: url(assets/fonts/geist-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Geist'; font-weight: 500; font-display: swap; src: url(assets/fonts/geist-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Geist'; font-weight: 600; font-display: swap; src: url(assets/fonts/geist-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Geist'; font-weight: 700; font-display: swap; src: url(assets/fonts/geist-sans-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-weight: 400; font-display: swap; src: url(assets/fonts/geist-mono-latin-400-normal.woff2) format('woff2'); }
+
+:root {
+  --bg: #0a0a0a; --bg-2: #111111; --bg-3: #171717;
+  --ink: #ededed; --muted: #a1a1a1; --faint: #6e6e6e;
+  --line: #222222; --line-2: #2e2e2e;
+  --red: #e5484d; --red-ink: #f08b8e; --amber: #f5a524; --green: #46a758;
+  --r: 6px; --w: 1160px;
+  --sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; text-decoration: none; }
+::selection { background: var(--red); color: #fff; }
+.wrap { max-width: var(--w); margin: 0 auto; padding: 0 24px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* header */
+.top { position: sticky; top: 0; z-index: 50; background: rgba(10,10,10,.72); backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+.top.scrolled { border-bottom-color: var(--line); }
+.top .wrap { height: 60px; display: flex; align-items: center; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
+.brand img { width: 26px; height: 26px; }
+.nav { display: flex; gap: 22px; font-size: 14px; color: var(--muted); }
+.nav a:hover { color: var(--ink); }
+.top .sp { flex: 1; }
+.gh { color: var(--muted); display: inline-flex; }
+.gh:hover { color: var(--ink); }
+.gh svg { width: 20px; height: 20px; fill: currentColor; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 44px; padding: 0 20px; border-radius: var(--r); font-weight: 500; font-size: 15px; border: 1px solid var(--line-2); color: var(--ink); background: transparent; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; white-space: nowrap; }
+.btn:hover { background: var(--bg-3); border-color: #444; }
+.btn.pri { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
+.btn.pri:hover { background: #fff; transform: translateY(-1px); }
+.btn.sm { height: 34px; padding: 0 14px; font-size: 14px; }
+.btn .win { width: 16px; height: 16px; fill: currentColor; }
+
+/* hero */
+.hero { position: relative; padding: 88px 0 0; overflow: hidden; }
+.hero::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 20%, transparent 75%); pointer-events: none; }
+.hero .wrap { position: relative; text-align: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 10px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 13px; color: var(--muted); background: rgba(23,23,23,.6); }
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px rgba(229,72,77,.18); }
+.pill b { color: var(--ink); font-weight: 500; }
+h1 { font-size: clamp(40px, 7vw, 76px); line-height: 1.02; letter-spacing: -.045em; font-weight: 600; margin: 26px auto 22px; max-width: 900px; background: linear-gradient(180deg, #ffffff 35%, #8d8d8d 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+h1 .r { background: linear-gradient(180deg, #ff7a7e, #e5484d); -webkit-background-clip: text; background-clip: text; }
+.lede { font-size: clamp(17px, 2vw, 19px); color: var(--muted); max-width: 640px; margin: 0 auto; }
+.ctas { display: flex; gap: 12px; justify-content: center; margin-top: 34px; flex-wrap: wrap; }
+.meta { margin-top: 14px; font-size: 13px; color: var(--faint); }
+.meta .warn { display: none; color: var(--amber); }
+.not-win .meta .warn { display: inline; }
+
+.stage { position: relative; margin: 64px auto 0; max-width: 1100px; }
+.stage::before { content: ''; position: absolute; left: 10%; right: 10%; top: 8%; height: 70%; background: radial-gradient(ellipse at center, rgba(229,72,77,.22), transparent 65%); filter: blur(40px); z-index: 0; }
+.frame { position: relative; z-index: 1; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; background: var(--bg-2); box-shadow: 0 40px 120px -20px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.03) inset; }
+.frame .bar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #0d0d0d; }
+.frame .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2a2a2a; }
+.frame .bar span { margin-left: 10px; font-size: 12px; color: var(--faint); }
+.stage .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: linear-gradient(transparent, var(--bg)); z-index: 2; pointer-events: none; }
+
+.paper { position: absolute; z-index: 3; left: -46px; bottom: 22%; width: 200px; transform: rotate(-5deg); border-radius: 4px; overflow: hidden; box-shadow: 0 30px 60px -10px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.08); background: #fbfbf7; }
+.paper::after { content: ''; position: absolute; left: 0; right: 0; height: 26%; top: -26%; background: linear-gradient(180deg, transparent, rgba(229,72,77,.28) 85%, rgba(229,72,77,.9) 100%); animation: scan 3.6s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes scan { 0% { top: -26%; } 70%, 100% { top: 100%; } }
+.toast { position: absolute; z-index: 3; right: -34px; top: 26%; width: 270px; padding: 14px 16px; border-radius: 8px; border: 1px solid var(--line-2); background: rgba(17,17,17,.92); backdrop-filter: blur(8px); box-shadow: 0 24px 60px -10px rgba(0,0,0,.8); text-align: left; font-size: 13.5px; animation: float 6s ease-in-out infinite; }
+.toast b { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.toast b::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.toast small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; padding-left: 15px; }
+.toast .am { color: var(--amber); }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+/* strip */
+.strip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 8px; }
+.strip .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+.strip div { padding: 26px 20px; border-left: 1px solid var(--line); }
+.strip div:first-child { border-left: 0; }
+.strip b { display: block; font-size: 28px; font-weight: 600; letter-spacing: -.03em; }
+.strip span { color: var(--muted); font-size: 14px; }
+
+/* sections */
+section { padding: 120px 0 0; }
+.eyebrow { font-family: var(--mono); font-size: 12.5px; color: var(--red-ink); letter-spacing: .04em; text-transform: uppercase; }
+h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.08; letter-spacing: -.035em; font-weight: 600; margin: 14px 0 16px; max-width: 760px; }
+.sub { color: var(--muted); font-size: 17px; max-width: 620px; margin: 0; }
+
+/* steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 48px; }
+.step { background: var(--bg); padding: 28px 26px 30px; }
+.step .n { font-family: var(--mono); font-size: 12px; color: var(--faint); }
+.step h3 { margin: 10px 0 8px; font-size: 19px; letter-spacing: -.02em; font-weight: 600; }
+.step p { margin: 0; color: var(--muted); font-size: 15px; }
+.flow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 28px; justify-content: center; }
+.flow span { font-size: 13px; padding: 6px 11px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg-2); color: var(--muted); white-space: nowrap; }
+.flow span.hot { color: var(--ink); border-color: rgba(229,72,77,.55); background: rgba(229,72,77,.08); }
+.flow i { width: 14px; height: 1px; background: var(--line-2); position: relative; }
+.flow i::after { content: ''; position: absolute; right: -1px; top: -3px; border: 3.5px solid transparent; border-left: 5px solid #444; border-right: 0; }
+
+/* tour */
+.tour { margin-top: 44px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.tabs button { font: 500 14.5px var(--sans); color: var(--muted); background: none; border: 0; padding: 10px 14px 12px; cursor: pointer; position: relative; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected='true'] { color: var(--ink); }
+.tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; background: var(--ink); }
+.shot { display: grid; grid-template-columns: 300px 1fr; gap: 36px; margin-top: 30px; align-items: start; }
+.shot .cap h3 { margin: 4px 0 10px; font-size: 22px; letter-spacing: -.025em; font-weight: 600; }
+.shot .cap p { margin: 0 0 14px; color: var(--muted); font-size: 15.5px; }
+.shot .cap ul { margin: 0; padding: 0; list-style: none; }
+.shot .cap li { font-size: 14.5px; color: var(--muted); padding: 7px 0 7px 22px; border-top: 1px solid var(--line); position: relative; }
+.shot .cap li::before { content: ''; position: absolute; left: 2px; top: 15px; width: 8px; height: 8px; border-radius: 2px; border: 1.5px solid var(--red); }
+.shot .frame img { width: 100%; height: auto; }
+.shot .frame { opacity: 1; transition: opacity .25s; }
+.shot.swap .frame, .shot.swap .cap { opacity: 0; }
+.shot .cap { transition: opacity .25s; }
+
+/* features */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 48px; }
+.card { background: var(--bg); padding: 26px 24px 28px; transition: background .2s; }
+.card:hover { background: #0e0e0e; }
+.card .ic { width: 36px; height: 36px; border-radius: var(--r); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--ink); background: var(--bg-2); }
+.card h3 { margin: 18px 0 6px; font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+
+/* privacy */
+.priv { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+.plist { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.plist div { display: flex; gap: 16px; padding: 22px 22px; border-top: 1px solid var(--line); }
+.plist div:first-child { border-top: 0; }
+.plist .ic { color: var(--red-ink); margin-top: 3px; }
+.plist b { display: block; font-weight: 600; margin-bottom: 3px; }
+.plist span { color: var(--muted); font-size: 15px; }
+
+/* install */
+.inst { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 48px; }
+.ist { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 24px; background: linear-gradient(180deg, #0f0f0f, var(--bg)); display: flex; flex-direction: column; }
+.ist .n { width: 26px; height: 26px; border-radius: var(--r); border: 1px solid var(--line-2); display: grid; place-items: center; font: 500 13px var(--mono); color: var(--muted); }
+.ist h3 { margin: 16px 0 8px; font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
+.ist p { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+.ist .grow { flex: 1; }
+pre.code { position: relative; margin: 0; padding: 14px 44px 14px 14px; border: 1px solid var(--line-2); border-radius: var(--r); background: #050505; font: 13px/1.7 var(--mono); color: #d4d4d4; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.code .c { color: var(--faint); user-select: none; }
+.copy { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-3); color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.copy:hover { color: var(--ink); }
+.copy svg.i { width: 14px; height: 14px; }
+.need { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: var(--muted); }
+.need span { display: inline-flex; align-items: center; gap: 8px; }
+.need svg.i { width: 15px; height: 15px; color: var(--green); }
+
+/* faq */
+.faq { margin-top: 40px; border-top: 1px solid var(--line); max-width: 820px; }
+details { border-bottom: 1px solid var(--line); }
+summary { list-style: none; cursor: pointer; padding: 20px 0; font-size: 17px; font-weight: 500; display: flex; justify-content: space-between; gap: 16px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: '+'; font: 400 22px/1 var(--mono); color: var(--faint); transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: -4px 0 22px; color: var(--muted); max-width: 700px; }
+
+/* cta */
+.end { margin-top: 130px; border-top: 1px solid var(--line); position: relative; overflow: hidden; }
+.end::before { content: ''; position: absolute; left: 50%; top: -120px; width: 700px; height: 300px; transform: translateX(-50%); background: radial-gradient(ellipse at center, rgba(229,72,77,.18), transparent 70%); filter: blur(30px); }
+.end .wrap { position: relative; text-align: center; padding: 110px 24px 100px; }
+.end img { width: 64px; height: 64px; margin: 0 auto 26px; }
+.end h2 { margin: 0 auto 14px; }
+
+footer { border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; padding: 28px 24px; font-size: 13.5px; color: var(--faint); }
+footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+footer nav a:hover { color: var(--ink); }
+footer .sp { flex: 1; }
+
+/* reveal */
+.js .rv { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s ease; }
+.js .rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rv { opacity: 1; transform: none; transition: none; }
+  .paper::after, .toast { animation: none; }
+}
+
+@media (max-width: 1240px) { .paper { left: 8px; width: 170px; } .toast { right: 8px; } }
+@media (max-width: 1100px) { .paper, .toast { display: none; } }
+@media (max-width: 960px) {
+  .nav { display: none; }
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .shot { grid-template-columns: 1fr; gap: 20px; }
+  .priv { grid-template-columns: 1fr; gap: 32px; }
+  .inst { grid-template-columns: 1fr; }
+  .strip .wrap { grid-template-columns: repeat(2, 1fr); }
+  .strip div:nth-child(3) { border-left: 0; }
+  .strip div:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 720px) {
+  .hero { padding-top: 56px; }
+  .paper, .toast { display: none; }
+  .steps { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: 1fr; }
+  .flow i { display: none; }
+  section { padding-top: 88px; }
+  .top .btn { display: none; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="win" viewBox="0 0 24 24"><path d="M3 3h8.5v8.5H3zm9.5 0H21v8.5h-8.5zM3 12.5h8.5V21H3zm9.5 0H21V21h-8.5z"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17v4M17 19h4"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+</svg>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/icon.png" alt="" width="26" height="26">MarkDock</a>
+    <nav class="nav">
+      <a href="#how">How it works</a>
+      <a href="#tour">Tour</a>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <span class="sp"></span>
+    <a class="gh" href="https://github.com/krishkavin7512/MarkDock" aria-label="MarkDock on GitHub"><svg><use href="#github"/></svg></a>
+    <a class="btn pri sm" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe"><svg class="win"><use href="#win"/></svg>Download</a>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <a class="pill" href="https://github.com/krishkavin7512/MarkDock/releases/latest"><span class="dot"></span><b data-ver>v0.2.0</b> is out · a brand new design</a>
+    <h1>Scan the marked scripts.<br>The marks sheet <span class="r">fills itself.</span></h1>
+    <p class="lede">MarkDock reads every mark and remark you wrote on your students' answer scripts, files each page under the right name, and builds the marks sheet. You only check what it wasn't sure about.</p>
+    <div class="ctas">
+      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
+      <a class="btn" href="https://github.com/krishkavin7512/MarkDock"><svg class="i" style="fill:currentColor;stroke:none"><use href="#github"/></svg>View on GitHub</a>
+    </div>
+    <p class="meta"><span data-ver>v0.2.0</span> · <span data-size>142 MB</span> · Windows 10 and 11 · Free <span class="warn">· MarkDock runs on Windows</span></p>
+
+    <div class="stage">
+      <div class="paper" aria-hidden="true"><img src="images/script-page-1.jpg" alt="" width="700" height="990"></div>
+      <div class="toast" aria-hidden="true"><b>Batch 2 filed</b><small>24 pages · 8 students · <span class="am">2 to check</span></small></div>
+      <div class="frame">
+        <img src="images/marks.png" width="1600" height="988" alt="MarkDock's marks sheet for a class, with one student's script open beside it and the mark it was read from outlined">
+      </div>
+      <div class="fade"></div>
+    </div>
+  </div>
+</div>
+
+<div class="strip">
+  <div class="wrap">
+    <div><b>35</b><span>sheets in one scan</span></div>
+    <div><b>2-sided</b><span>piles sorted out for you</span></div>
+    <div><b>1 click</b><span>to a formatted Excel sheet</span></div>
+    <div><b>0</b><span>API keys. Uses your Claude plan</span></div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">How it works</span>
+      <h2>From a pile of paper to a marks sheet in three steps.</h2>
+      <p class="sub">Mark the way you always do, in red. MarkDock does the reading, the adding up and the filing.</p>
+    </div>
+    <div class="steps rv">
+      <div class="step"><span class="n">01</span><h3>Scan the pile</h3><p>Put the marked scripts in the printer's feeder and press Scan. Written on both sides? Turn the pile round and scan the backs. Any other scanner works through a PDF.</p></div>
+      <div class="step"><span class="n">02</span><h3>Claude reads it</h3><p>Pages are sorted, turned the right way up and split into one script per student. Every circled mark, question total and remark is read and matched to the class list.</p></div>
+      <div class="step"><span class="n">03</span><h3>Check and export</h3><p>Anything unsure waits for you beside its page, with the spot outlined. Everything else is already in the marks sheet, one click from Excel.</p></div>
+    </div>
+    <div class="flow rv" aria-label="What happens to a scanned pile">
+      <span>Scanned pile</span><i></i><span>Blanks dropped, pages sorted</span><i></i><span>One script per student</span><i></i><span class="hot">Marks and remarks read</span><i></i><span>Unsure ones to Check</span><i></i><span>Excel · PDFs</span>
+    </div>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Tour</span>
+      <h2>Every test is a workspace.</h2>
+      <p class="sub">Marks, Scan, Check and Paper, side by side. Quiet, dark and fast, with nothing in the way.</p>
+    </div>
+    <div class="tour rv">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="shot" id="shot">
+        <div class="cap"><h3></h3><p></p><ul></ul></div>
+        <div class="frame"><img alt="" width="1600" height="988" loading="lazy"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Features</span>
+      <h2>Everything a marking weekend needs.</h2>
+      <p class="sub">Built with a teacher, for the way marking actually happens: big piles, messy pages and a deadline.</p>
+    </div>
+    <div class="grid rv">
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-pen"/></svg></div><h3>Reads your marking</h3><p>Part marks, question totals, the paper total, essay marks and remarks, in red ink. Additions are checked against what you wrote.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Knows whose script it is</h3><p>Reads the name and matches it to the class list, nicknames and misspellings included. Names you confirm are remembered.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-layers"/></svg></div><h3>Sorts messy piles</h3><p>Drops blank pages, turns upside-down ones, puts pages in order and asks only when it can't tell whose pages they are.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-table"/></svg></div><h3>Live marks sheet</h3><p>Editable cells, totals, percentages, grades, ranks and class averages. Export a formatted Excel workbook.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-folder"/></svg></div><h3>A tidy library</h3><p>Years, classes and tests in one sidebar. Every script saved as a PDF under Scripts, by year, class and test.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-spark"/></svg></div><h3>Learns from you</h3><p>Every correction is remembered. Repeated ones become notes Claude follows the next time it reads.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-pause"/></svg></div><h3>Copes with limits</h3><p>Hit your Claude plan's usage limit? Reading pauses and carries on by itself when it resets. Nothing is lost.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-cloud"/></svg></div><h3>Backed up</h3><p>An automatic copy of the library in your Google Drive or OneDrive folder, plus Back up now.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap priv">
+    <div class="rv">
+      <span class="eyebrow">Private by design</span>
+      <h2>Your students' work stays yours.</h2>
+      <p class="sub">There's no MarkDock server and no account to make. MarkDock runs Claude Code on your own laptop, under your own Claude plan.</p>
+    </div>
+    <div class="plist rv">
+      <div><svg class="i ic"><use href="#i-laptop"/></svg><p style="margin:0"><b>The library lives on your laptop</b><span>Scans, marks, PDFs and class lists, in a plain folder you choose.</span></p></div>
+      <div><svg class="i ic"><use href="#i-eye"/></svg><p style="margin:0"><b>Claude sees only what it needs</b><span>Small thumbnails to sort the pages, the name page and the marked pages to read them. Blank pages are never sent.</span></p></div>
+      <div><svg class="i ic"><use href="#i-shield"/></svg><p style="margin:0"><b>No tracking, no MarkDock cloud</b><span>The backup is a copy in your own Google Drive or OneDrive folder.</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Install</span>
+      <h2>Up and running in five minutes.</h2>
+      <p class="sub">MarkDock reads with Claude Code, so you sign in to Claude once, then install the app.</p>
+    </div>
+    <div class="inst rv">
+      <div class="ist">
+        <span class="n">1</span><h3>Install Claude Code</h3>
+        <p class="grow">Open PowerShell, paste these two lines, and sign in with your Claude Pro or Max account.</p>
+        <pre class="code"><span class="c">&gt; </span>irm https://claude.ai/install.ps1 | iex
+<span class="c">&gt; </span>claude auth login<button class="copy" type="button" aria-label="Copy the commands" data-copy="irm https://claude.ai/install.ps1 | iex&#10;claude auth login"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+      </div>
+      <div class="ist">
+        <span class="n">2</span><h3>Download MarkDock</h3>
+        <p class="grow">Run the installer. It isn't code-signed yet, so if Windows SmartScreen warns you, choose <b style="color:var(--ink)">More info → Run anyway</b>.</p>
+        <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe"><svg class="i"><use href="#i-dl"/></svg><span>MarkDock-Setup-<span data-vnum>0.2.0</span>.exe</span></a>
+      </div>
+      <div class="ist">
+        <span class="n">3</span><h3>Follow the setup</h3>
+        <p class="grow">MarkDock checks Claude, finds your scanner, picks the folders, and helps you add your classes and grade boundaries. Then make your first test.</p>
+        <a class="btn" href="https://github.com/krishkavin7512/MarkDock/blob/main/docs/HOW-IT-WORKS.md">Read the guide</a>
+      </div>
+    </div>
+    <div class="need rv">
+      <span><svg class="i"><use href="#i-check"/></svg>Windows 10 or 11, 64-bit</span>
+      <span><svg class="i"><use href="#i-check"/></svg>Claude Pro or Max plan</span>
+      <span><svg class="i"><use href="#i-check"/></svg>Canon PIXMA G4780 for one-click scanning, or any scanner through a PDF</span>
+      <span><svg class="i"><use href="#i-check"/></svg>Internet while scripts are read</span>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">FAQ</span>
+      <h2>Questions, answered.</h2>
+    </div>
+    <div class="faq rv">
+      <details><summary>Does MarkDock mark the scripts?</summary><p>Not yet. It reads the marks you've already written. A script with no red marking is still filed under the student's name and flagged "No marking found", so you can type the marks in or remove it. Marking unmarked scripts is on the roadmap.</p></details>
+      <details><summary>What does it cost?</summary><p>MarkDock is free. Reading uses your own Claude Pro or Max plan through Claude Code, so there's no API key and nothing extra to pay.</p></details>
+      <details><summary>What if it reads a mark wrong?</summary><p>Click the mark and the page opens with the spot it was read from outlined. Type the right number. MarkDock remembers the correction, and repeated corrections become notes Claude follows next time.</p></details>
+      <details><summary>Do I have to mark in red?</summary><p>Yes, for now. MarkDock finds the marked pages by their red ink, so marking in another colour isn't picked up yet.</p></details>
+      <details><summary>Which scanners work?</summary><p>The Canon PIXMA G4780 scans straight into the app over Wi-Fi, 35 sheets at a time. With any other scanner, scan to a PDF (or photograph the pages) and use Import a scanned PDF.</p></details>
+      <details><summary>Is there a Mac version?</summary><p>Not at the moment. MarkDock is Windows only.</p></details>
+    </div>
+  </div>
+</section>
+
+<div class="end">
+  <div class="wrap rv">
+    <img src="assets/icon.png" alt="" width="64" height="64">
+    <h2>Spend the weekend marking,<br>not typing up marks.</h2>
+    <p class="sub" style="margin:0 auto 32px">Free for Windows. Bring your own Claude plan.</p>
+    <div class="ctas" style="margin-top:0">
+      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
+      <a class="btn" href="https://github.com/krishkavin7512/MarkDock/releases">All releases</a>
+    </div>
+    <p class="meta"><span data-ver>v0.2.0</span> · <span data-size>142 MB</span></p>
+  </div>
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/icon.png" alt="" width="22" height="22" style="width:22px;height:22px">MarkDock</a>
+    <nav>
+      <a href="https://github.com/krishkavin7512/MarkDock">GitHub</a>
+      <a href="https://github.com/krishkavin7512/MarkDock/releases">Releases</a>
+      <a href="https://github.com/krishkavin7512/MarkDock/blob/main/docs/HOW-IT-WORKS.md">Guide</a>
+      <a href="mockup/">Design mockup</a>
+    </nav>
+    <span class="sp"></span>
+    <span>Every name and mark shown here is made up. © 2026 Kavin Krish</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js')
+  // Latest release: point every download link at its installer.
+  const fmt = (b) => Math.round(b / 1048576) + ' MB'
+  fetch('https://api.github.com/repos/krishkavin7512/MarkDock/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((rel) => {
+      const exe = (rel.assets || []).find((a) => /\.exe$/i.test(a.name))
+      if (!exe) return
+      const v = String(rel.tag_name || '').replace(/^v/, '')
+      document.querySelectorAll('[data-dl]').forEach((a) => (a.href = exe.browser_download_url))
+      document.querySelectorAll('[data-ver]').forEach((s) => (s.textContent = 'v' + v))
+      document.querySelectorAll('[data-vnum]').forEach((s) => (s.textContent = v))
+      document.querySelectorAll('[data-size]').forEach((s) => (s.textContent = fmt(exe.size)))
+    })
+    .catch(() => {})
+
+  if (!/Windows/i.test(navigator.userAgent)) document.body.classList.add('not-win')
+
+  const top = document.getElementById('top')
+  const onScroll = () => top.classList.toggle('scrolled', scrollY > 8)
+  addEventListener('scroll', onScroll, { passive: true }); onScroll()
+
+  // Tour
+  const SHOTS = [
+    { k: 'Marks', img: 'marks.png', h: 'The marks sheet', p: 'Every part, question total, paper total, percentage, grade and rank, with the class average underneath.', li: ['Click a mark to see where it was read on the page', 'Grey was read by Claude, white was typed by you, amber was unsure', 'Export to a formatted Excel workbook'], alt: 'The marks sheet with a script open beside it and a mark outlined on the page' },
+    { k: 'Check', img: 'check.png', h: 'Check only the unsure', p: 'Scripts MarkDock couldn’t be certain about wait here, oldest first, each beside its page.', li: ['Hard-to-read marks, outlined on the page', 'Questions whose parts don’t add up', 'Names not on the class list, and pages it can’t place'], alt: 'The Check tab with a hard-to-read mark outlined and a box to confirm it' },
+    { k: 'Scan', img: 'scan.png', h: 'Scanning that files itself', p: 'Scan straight from the printer’s feeder. Each batch shows every student it filed and their total.', li: ['Up to 35 sheets at a time, both sides', 'Blank pages dropped, upside-down pages turned', 'Or import a PDF from any scanner'], alt: 'The Scan tab with a batch filed under each student' },
+    { k: 'New test', img: 'new-test.png', h: 'Tests start with the paper', p: 'New test asks for the question paper and mark scheme first, and Claude reads every question and its marks.', li: ['Confirm the questions before you scan', 'No paper? MarkDock learns them from the scripts', 'Or type the questions yourself'], alt: 'The New test window on the question paper step' },
+    { k: 'Student', img: 'student.png', h: 'Every script, one click away', p: 'Open a student to see their pages, the marks for each question and every remark you wrote.', li: ['Page thumbnails, in order', 'Additions shown for each question', 'Read again, or open the script’s PDF'], alt: 'A student panel with page thumbnails, marks per question and remarks' },
+    { k: 'Paper', img: 'paper.png', h: 'The paper, kept with the test', p: 'The question paper, mark scheme, questions, maximum marks and grade boundaries for each test.', li: ['Edit questions and parts any time', 'Grade boundaries per test, or your defaults', 'Read the questions again from the paper'], alt: 'The Paper tab with stored papers, questions and grade boundaries' },
+    { k: 'Settings', img: 'settings.png', h: 'Quietly configurable', p: 'Claude, the library and backup folders, the scanner, default grade boundaries, and what MarkDock has learned.', li: ['Choose the model Claude reads with', 'Back up now, or change the folders', 'See the corrections it has learned from'], alt: 'The Settings page' }
+  ]
+  const tabs = document.getElementById('tabs'), shot = document.getElementById('shot')
+  const img = shot.querySelector('img'), cap = shot.querySelector('.cap')
+  SHOTS.forEach((s) => { const i = new Image(); i.src = 'images/' + s.img })
+  const show = (n) => {
+    const s = SHOTS[n]
+    tabs.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', String(i === n)))
+    shot.classList.add('swap')
+    setTimeout(() => {
+      img.src = 'images/' + s.img; img.alt = s.alt
+      cap.querySelector('h3').textContent = s.h
+      cap.querySelector('p').textContent = s.p
+      cap.querySelector('ul').innerHTML = s.li.map((t) => '<li>' + t + '</li>').join('')
+      shot.classList.remove('swap')
+    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
+  }
+  SHOTS.forEach((s, i) => {
+    const b = document.createElement('button')
+    b.type = 'button'; b.role = 'tab'; b.textContent = s.k
+    b.onclick = () => show(i)
+    tabs.appendChild(b)
+  })
+  show(0)
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy) } catch { return }
+    const use = b.querySelector('use'); use.setAttribute('href', '#i-check')
+    setTimeout(() => use.setAttribute('href', '#i-copy'), 1400)
+  }))
+
+  // Reveal on scroll
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { rootMargin: '0px 0px -8% 0px' }) : null
+  document.querySelectorAll('.rv').forEach((el) => (io ? io.observe(el) : el.classList.add('in')))
+})()
+</script>
+</body>
+</html>
