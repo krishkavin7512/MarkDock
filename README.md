@@ -18,7 +18,6 @@
 
 <p align="center">
   <a href="https://github.com/krishkavin7512/MarkDock/releases/latest"><img src="https://img.shields.io/github/v/release/krishkavin7512/MarkDock?style=flat-square&label=release&color=ededed&labelColor=1a1a1a" alt="Latest release"></a>
-  <a href="https://github.com/krishkavin7512/MarkDock/releases"><img src="https://img.shields.io/github/downloads/krishkavin7512/MarkDock/total?style=flat-square&color=ededed&labelColor=1a1a1a" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-ededed?style=flat-square&labelColor=1a1a1a" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/reads%20with-Claude%20Code-d97757?style=flat-square&labelColor=1a1a1a" alt="Reads with Claude Code">
   <img src="https://img.shields.io/badge/Electron%20%C2%B7%20React%20%C2%B7%20TypeScript-ededed?style=flat-square&labelColor=1a1a1a&logo=electron&logoColor=ededed" alt="Electron, React, TypeScript">
@@ -121,19 +120,18 @@ The marks sheet has every part, question total, paper total, percentage, grade a
 ## How it works
 
 ```mermaid
-flowchart LR
-  A["Scan or import<br/>the marked pile"] --> B["Drop blank pages,<br/>find the red ink"]
-  B --> C["Claude sorts the pages:<br/>first pages, order, upside down"]
-  C --> D["One script<br/>per student"]
-  D --> E{"Clear whose<br/>pages they are?"}
-  E -- no --> F["Asks you:<br/>Whose pages are these?"]
-  E -- yes --> G["Claude reads the name,<br/>marks and remarks"]
+flowchart TB
+  A["Scan or import the marked pile"] --> B["Blank pages dropped; Claude sorts the rest:<br/>first pages, page order, upside-down pages"]
+  B --> D["One script per student"]
+  D --> E{"Clear whose pages they are?"}
+  E -- no --> F["Check asks you:<br/>Whose pages are these?"]
   F --> G
-  G --> H{"Sure about<br/>everything?"}
-  H -- yes --> I["Marks sheet"]
-  H -- no --> J["Check tab,<br/>beside the page"]
+  E -- yes --> G["Claude reads the name, marks and remarks"]
+  G --> H{"Sure about everything?"}
+  H -- no --> J["Check, beside the page"]
   J --> I
-  I --> K["Excel, PDFs, backup"]
+  H -- yes --> I["Marks sheet"]
+  I --> K["Excel · PDFs · backup"]
 ```
 
 MarkDock runs **Claude Code** in the background, under the teacher's own Claude plan, one job at a time. There's no API key and no MarkDock server. Blank pages never leave the laptop; written pages go to Claude as small thumbnails to sort the pile, and only the name page and the marked pages are sent at full size to be read.
