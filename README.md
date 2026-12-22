@@ -208,7 +208,7 @@ npm run typecheck
 npm run dist         # release\MarkDock-Setup-<version>.exe
 ```
 
-Working on this with Claude Code? Start with **[CLAUDE.md](CLAUDE.md)**: how it works, where things are, what's been tested and what comes next. The design spec is [docs/REDESIGN.md](docs/REDESIGN.md), with a clickable [mockup of every screen](https://krishkavin7512.github.io/MarkDock/mockup/).
+The design spec is [docs/REDESIGN.md](docs/REDESIGN.md), with a clickable [mockup of every screen](https://krishkavin7512.github.io/MarkDock/mockup/).
 
 ## Roadmap
 

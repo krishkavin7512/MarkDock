@@ -13,3 +13,4 @@ src/renderer/public/pdfjs/
 resources/tessdata/
 # local test artefacts
 scripts/.probe/
+CLAUDE.md
