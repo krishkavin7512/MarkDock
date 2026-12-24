@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe"><img src="https://img.shields.io/badge/Download_for_Windows-v0.2.0-e5484d?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0zIDNoOC41djguNUgzem05LjUgMEgyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzem05LjUgMEgyMVYyMWgtOC41eiIvPjwvc3ZnPg==" alt="Download MarkDock for Windows"></a>
+  <a href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.1/MarkDock-Setup-0.2.1.exe"><img src="https://img.shields.io/badge/Download_for_Windows-v0.2.1-e5484d?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0zIDNoOC41djguNUgzem05LjUgMEgyMXY4LjVoLTguNXpNMyAxMi41aDguNVYyMUgzem05LjUgMEgyMVYyMWgtOC41eiIvPjwvc3ZnPg==" alt="Download MarkDock for Windows"></a>
   &nbsp;
   <a href="https://krishkavin7512.github.io/MarkDock/"><img src="https://img.shields.io/badge/Website-krishkavin7512.github.io%2FMarkDock-1a1a1a?style=for-the-badge" alt="MarkDock website"></a>
 </p>
@@ -157,7 +157,7 @@ The full walkthrough, screen by screen and case by case, with a diagram for each
    irm https://claude.ai/install.ps1 | iex
    claude auth login
    ```
-2. **[Download MarkDock-Setup-0.2.0.exe](https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.0/MarkDock-Setup-0.2.0.exe)** (142 MB) and run it. The installer isn't code-signed, so Windows SmartScreen may warn you: **More info → Run anyway**.
+2. **[Download MarkDock-Setup-0.2.1.exe](https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.1/MarkDock-Setup-0.2.1.exe)** (142 MB) and run it. The installer isn't code-signed, so Windows SmartScreen may warn you: **More info → Run anyway**.
 3. MarkDock opens a short setup: Claude, scanner, folders, classes and grade boundaries. Then make your first test.
 
 <br>
