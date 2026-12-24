@@ -13,6 +13,7 @@ import { exportTest } from './excel'
 import { buildPdf, detectOrientation, recognizeText } from './services/pdf'
 import { getScannerStatus, scan } from './scanner/escl-client'
 import { discoverPrinters } from './scanner/discovery'
+import { checkForUpdate, downloadUpdate, installUpdate, onUpdateState, tidyUpdates, updateState } from './update'
 
 app.setAppUserModelId(app.isPackaged ? 'in.kavinkrish.markdock' : 'in.kavinkrish.markdock.dev')
 // For trying the app on a copy of a library: MARKDOCK_DATA=<folder> keeps settings (and so the library choice) there.
@@ -179,8 +180,17 @@ handle('backup:last', () => lastBackupAt())
 handle('backup:folders', () => findCloudFolders())
 onBackupDone((at, error) => send('backup', { at, error }))
 
+handle('update:state', () => updateState())
+handle('update:check', () => checkForUpdate())
+handle('update:download', () => downloadUpdate())
+handle('update:install', () => {
+  if (queue.pending || scanAbort) throw new Error('MarkDock is still scanning or reading. Try again when it has finished.')
+  return installUpdate()
+})
+onUpdateState((s) => send('update', s))
+
 /* ------------------------------------------------------------------ app lifecycle */
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
 app.on('window-all-closed', () => app.quit())
-app.whenReady().then(() => { win = createWindow() })
+app.whenReady().then(() => { win = createWindow(); tidyUpdates() })

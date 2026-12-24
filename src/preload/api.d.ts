@@ -1,5 +1,6 @@
 import type { EsclScanRequest, EsclStatus } from '../shared/escl'
 import type { ClaudeStatus, Learning, Library, QueueState, Script, Settings, TestStructure } from '../shared/types'
+import type { UpdateState } from '../shared/update'
 import type { ClaudeResult, PageInfo, RosterAnswer, ScriptAnswer, StructureAnswer } from '../shared/ai'
 
 export interface JobImageIn { name: string; data: Uint8Array }
@@ -54,9 +55,16 @@ export interface MarkDockApi {
   lastBackup(): Promise<number>
   cloudFolders(): Promise<{ label: string; path: string }[]>
 
+  updateState(): Promise<UpdateState>
+  checkForUpdate(): Promise<UpdateState>
+  downloadUpdate(): Promise<UpdateState>
+  /** Closes MarkDock, installs the downloaded version and opens it. Refused while scanning or reading. */
+  installUpdate(): Promise<UpdateState>
+
   on(event: 'queue', cb: (q: QueueState) => void): () => void
   on(event: 'scan-page', cb: (p: { jpeg: Uint8Array; index: number }) => void): () => void
   on(event: 'scan-waiting', cb: (n: number) => void): () => void
+  on(event: 'update', cb: (s: UpdateState) => void): () => void
   on(event: 'backup', cb: (b: { at: number; error?: string }) => void): () => void
 }
 

@@ -1,12 +1,51 @@
 import { useEffect, useState } from 'react'
-import { CloudUpload, RefreshCw, Search, X } from 'lucide-react'
+import { CloudUpload, Download, RefreshCw, Search, X } from 'lucide-react'
 import type { ClaudeStatus } from '@shared/types'
+import type { UpdateState } from '@shared/update'
+import { useScan } from '../scan'
 import { cleanError, useApp } from '../state'
 import { Boundaries, Dot, Field, IconBtn, Modal, plural, Seg, Spinner, timeAgo } from '../components'
 
 const Section = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }): React.JSX.Element => (
   <section className="sec2"><div className="sl"><b>{title}</b><p>{hint}</p></div><div className="sc">{children}</div></section>
 )
+
+const mb = (n = 0): number => Math.round(n / 1048576)
+
+/** Check for a newer version, download it, then install it and reopen. */
+function Updates(): React.JSX.Element {
+  const { queue, toast } = useApp()
+  const { scanTestId, opening, activity, batches } = useScan()
+  const [u, setU] = useState<UpdateState>({ state: 'idle' })
+  useEffect(() => {
+    const off = window.markdock.on('update', setU)
+    void window.markdock.checkForUpdate().then(setU)
+    return off
+  }, [])
+  // Scanned pages waiting for their backs, and piles being read, would be cut off by a restart.
+  const busy = !!scanTestId || !!opening || !!activity || queue.pending > 0 || batches.some((b) => b.state === 'waiting' || b.state === 'working')
+  const install = (): void => { void window.markdock.installUpdate().catch((e) => toast('Couldn’t update yet.', 'warn', { sub: cleanError(e) })) }
+  const again = <button type="button" className="btn" disabled={u.state === 'checking'} onClick={() => void window.markdock.checkForUpdate()}>{u.state === 'checking' ? <Spinner /> : <RefreshCw size={15} />}Check for updates</button>
+  const download = <button type="button" className="btn pri" onClick={() => void window.markdock.downloadUpdate()}><Download size={15} />Download</button>
+  const notes = (u.notes ?? '').split(/\r?\n/).filter((l) => /^\s*[-*] /.test(l)).map((l) => l.replace(/^\s*[-*] /, '').replace(/\*\*|`/g, ''))
+
+  return (
+    <Section title="Updates" hint="New versions come from MarkDock’s page on GitHub. Your library and settings stay as they are.">
+      <div className="stat">
+        {u.state === 'available' ? <><Dot tone="a" /><span className="grow">MarkDock {u.version} is out. You have {window.markdock.version}.</span>{download}</>
+          : u.state === 'downloading' ? <><Spinner /><span className="grow">Downloading MarkDock {u.version}: {mb(u.done)} of {mb(u.total)} MB</span></>
+          : u.state === 'ready' ? <><Dot tone="g" /><span className="grow">MarkDock {u.version} is ready to install.</span><button type="button" className="btn pri" disabled={busy} onClick={install}>Install and restart</button></>
+          : u.state === 'installing' ? <><Spinner /><span className="grow">Installing. MarkDock closes and opens again by itself.</span></>
+          : u.state === 'error' ? <><Dot tone="r" /><span className="grow red">{u.error}</span>{u.version ? download : again}</>
+          : u.state === 'latest' ? <><Dot tone="g" /><span className="grow">MarkDock {window.markdock.version} is the newest version.</span>{again}</>
+          : <><span className="grow muted">Checking for a newer version…</span>{again}</>}
+      </div>
+      {u.state === 'downloading' && <div className="prog"><i style={{ width: `${((u.done ?? 0) / (u.total || 1)) * 100}%` }} /></div>}
+      {u.state === 'ready' && <p className="hint">{busy ? 'MarkDock is still scanning or reading. You can install when it has finished.' : 'MarkDock closes, installs the new version and opens again. It takes about a minute.'}</p>}
+      {(u.state === 'available' || u.state === 'ready') && notes.length > 0 && <div>{notes.map((n, i) => <div key={i} className="nrow"><span className="grow">{n}</span></div>)}</div>}
+    </Section>
+  )
+}
 
 /** Settings, in sections: Claude, library and backup, scanner, default grades, what it has learned. */
 export function SettingsPage(): React.JSX.Element {
@@ -118,6 +157,8 @@ export function SettingsPage(): React.JSX.Element {
               <button type="button" className="btn" disabled={!note.trim()} onClick={() => { void updateLearning((l) => ({ ...l, notes: [...l.notes, note.trim()] })); setNote('') }}>Add</button>
             </div>
           </Section>
+
+          <Updates />
 
           <Section title="About" hint="MarkDock reads the marks you write and fills in your marks sheet.">
             <p className="muted">MarkDock {window.markdock.version}. Scripts are read by Claude Code under your own Claude account; scans and marks stay in your library folder.</p>

@@ -348,7 +348,10 @@ flowchart TD
   A --> S["Scanner: printer address, Find printer,<br/>whether the printer answers"]
   A --> G["Default grade boundaries for new tests"]
   A --> W["What MarkDock has learned:<br/>the corrections it remembers, and notes she adds"]
+  A --> U["Updates: is there a newer version?<br/>Download, then Install and restart"]
 ```
+
+**Updates.** Opening Settings checks MarkDock's GitHub page for a newer version. If there is one, it lists what changed. **Download** fetches the installer and makes sure it is exactly the file on GitHub. **Install and restart** closes MarkDock, installs it and opens the new version; the library and settings stay as they are. The button waits while pages are being scanned or read.
 
 Changing the library folder asks first: the old library stays where it is, and MarkDock opens (or starts) the one in the new folder.
 
@@ -380,4 +383,5 @@ flowchart LR
 | Q3 doesn't add up | Check tab | Fix the misread mark or the written total |
 | Name not found in the class list | Check tab | Pick the student; the spelling is remembered |
 | Claude Code not found | Sidebar status, Settings | Install Claude Code, **Check again** |
+| Couldn't reach GitHub, or the download stopped | Settings, Updates | Check the internet, then try again. MarkDock keeps working as it is |
 | Lots of amber marks | Marks tab | Add the question paper and confirm it; add notes in Settings |

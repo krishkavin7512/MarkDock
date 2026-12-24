@@ -48,6 +48,11 @@ const api = {
   lastBackup: () => invoke('backup:last'),
   cloudFolders: () => invoke('backup:folders'),
 
+  updateState: () => invoke('update:state'),
+  checkForUpdate: () => invoke('update:check'),
+  downloadUpdate: () => invoke('update:download'),
+  installUpdate: () => invoke('update:install'),
+
   on: (event: string, cb: (payload: unknown) => void) => {
     const listener = (_e: IpcRendererEvent, payload: unknown): void => cb(payload)
     ipcRenderer.on(`event:${event}`, listener)

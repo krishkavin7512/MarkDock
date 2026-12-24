@@ -1,7 +1,7 @@
 {
   "name": "markdock",
   "productName": "MarkDock",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Scan marked answer scripts on the Canon PIXMA G4780 and turn the teacher's handwritten marks into a live marks sheet, using Claude Code on her own Claude subscription.",
   "author": "Kavin Krish",
   "license": "MIT",
