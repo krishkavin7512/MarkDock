@@ -223,6 +223,8 @@ flowchart TD
 
 ## 9. Checking what MarkDock was unsure about
 
+**Click a problem to see where it is.** The page beside it changes to the right one, moves to the spot and draws an amber box round it. If a problem is about more than one place, each has its own link under it (*Q1, page 3*). Clicking into a mark's box does the same. When Claude gave only the page and not the exact spot, just the page opens. In the Marks tab, click a mark in the sheet, or in the student's panel, to see where it is written.
+
 She only looks at what MarkDock flags. **Needs checking** in the sidebar counts them across all tests; each test's **Check** tab has its own.
 
 ```mermaid

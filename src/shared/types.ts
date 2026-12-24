@@ -88,8 +88,10 @@ export interface Issue {
   kind: 'name' | 'sum' | 'unreadable' | 'unmarked' | 'structure' | 'limit' | 'filing' | 'other'
   message: string
   question?: string
-  /** For 'filing': the page (0-based) where a second student's pages seem to start. */
+  /** The page (0-based) it is on. For 'filing': where a second student's pages seem to start. */
   page?: number
+  /** Where on that page, if Claude could point to it. */
+  box?: Box
   resolved?: boolean
 }
 
@@ -100,6 +102,8 @@ export interface Script {
   studentId: string | null
   readName: string | null
   nameConfidence: Confidence
+  /** Where the name is written. */
+  nameAt?: { page: number; box: Box }
   pages: ScriptPage[]
   /** Student's answers as one PDF, relative to the test folder. */
   pdf?: string

@@ -19,11 +19,12 @@ export interface PageInfo { index: number; kind: 'first-page' | 'answer' | 'blan
 export interface ScriptAnswer {
   studentName: string | null
   nameConfidence: Confidence
+  nameAt?: { page: number; box: { x: number; y: number; w: number; h: number } } | null
   attempted: string[]
   marks: { key: string; value: number | null; max: number | null; page: number; box: { x: number; y: number; w: number; h: number } | null; confidence: Confidence; note: string | null }[]
   remarks: { question: string | null; text: string; page: number }[]
   summary: string
-  problems: string[]
+  problems: { text: string; page: number | null; box: { x: number; y: number; w: number; h: number } | null }[]
 }
 
 export interface RosterAnswer { students: { name: string; roll: string | null }[] }

@@ -181,6 +181,7 @@ function MarksTab({ ops }: { ops: TestOps }): React.JSX.Element {
       {panel && list.some((s) => s.id === panel) && (
         <StudentPanel ops={ops} scriptId={panel} cell={selected?.scriptId === panel && selected.kind === 'mark' ? selected.key : null}
           onClose={() => { setPanel(null); setSelected(null) }}
+          onSee={(key) => setSelected({ scriptId: panel, key, kind: 'mark' })}
           onEditText={(ref) => setEditText({ ref, value: textOf(ref) })} />
       )}
       {editText && (
@@ -196,7 +197,7 @@ function MarksTab({ ops }: { ops: TestOps }): React.JSX.Element {
 }
 
 /** A student's script beside the sheet: the pages, the marks with her remarks, and what can be done with it. */
-function StudentPanel({ ops, scriptId, cell, onClose, onEditText }: { ops: TestOps; scriptId: string; cell: string | null; onClose: () => void; onEditText: (r: CellRef) => void }): React.JSX.Element {
+function StudentPanel({ ops, scriptId, cell, onClose, onSee, onEditText }: { ops: TestOps; scriptId: string; cell: string | null; onClose: () => void; onSee: (key: string) => void; onEditText: (r: CellRef) => void }): React.JSX.Element {
   const { test, cls, list } = ops
   const sc = list.find((s) => s.id === scriptId)!
   const [viewing, setViewing] = useState<number | null>(null)
@@ -206,6 +207,11 @@ function StudentPanel({ ops, scriptId, cell, onClose, onEditText }: { ops: TestO
   const c = cell ? sc.marks[cell] : undefined
   const items: ViewerItem[] = sc.pages.map((p, i) => ({ key: `${sc.id}-${i}`, label: `Page ${i + 1}`, load: () => ownPageUrl(test.id, p.file) }))
   const unsure = (key: string): boolean => { const m = sc.marks[key]; return m?.source === 'read' && m.confidence !== 'high' }
+  /** A number read from a page is a link to where it is written. */
+  const see = (key: string): { className: string; title?: string; onClick?: () => void } => {
+    const p = sc.marks[key]?.page, cls2 = unsure(key) ? 'amb' : ''
+    return p !== undefined && sc.pages[p] ? { className: `${cls2} see`, title: `Show it on page ${p + 1}`, onClick: () => onSee(key) } : { className: cls2 }
+  }
 
   return (
     <aside className="panel" aria-label="Student">
@@ -239,8 +245,8 @@ function StudentPanel({ ops, scriptId, cell, onClose, onEditText }: { ops: TestO
               <div className="pq-h">
                 <b>{q.label}</b>
                 <span className="num">
-                  {q.parts.some((p) => (sc.marks[p.id]?.value ?? null) !== null) && <>{q.parts.map((p, k) => <span key={p.id}>{k > 0 && ' + '}<span className={unsure(p.id) ? 'amb' : ''}>{sc.marks[p.id]?.value ?? '–'}</span></span>)} = </>}
-                  <b className={unsure(q.id) ? 'amb' : ''}>{total ?? (blankText(sc, q, test.structure) || '–')}</b>
+                  {q.parts.some((p) => (sc.marks[p.id]?.value ?? null) !== null) && <>{q.parts.map((p, k) => <span key={p.id}>{k > 0 && ' + '}<span {...see(p.id)}>{sc.marks[p.id]?.value ?? '–'}</span></span>)} = </>}
+                  <b {...see(q.id)}>{total ?? (blankText(sc, q, test.structure) || '–')}</b>
                 </span>
               </div>
               <p className="rem" style={{ cursor: 'pointer' }} title="Click to change" onClick={() => onEditText({ scriptId: sc.id, key: q.id, kind: 'remark' })}>

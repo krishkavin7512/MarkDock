@@ -87,15 +87,16 @@ export function scriptJob(images: JobImage[], sizes: { width: number; height: nu
       type: 'object',
       properties: {
         studentName: { type: ['string', 'null'] }, nameConfidence: conf,
+        nameAt: { type: ['object', 'null'], properties: { page: { type: 'integer' }, box: { ...box, type: 'object' } }, required: ['page', 'box'] },
         attempted: { type: 'array', items: { type: 'string' } },
         marks: { type: 'array', items: { type: 'object', properties: {
           key: { type: 'string' }, value: { type: ['number', 'null'] }, max: { type: ['number', 'null'] }, page: { type: 'integer' }, box, confidence: conf, note: { type: ['string', 'null'] }
         }, required: ['key', 'value', 'max', 'page', 'box', 'confidence', 'note'] } },
         remarks: { type: 'array', items: { type: 'object', properties: { question: { type: ['string', 'null'] }, text: { type: 'string' }, page: { type: 'integer' } }, required: ['question', 'text', 'page'] } },
         summary: { type: 'string' },
-        problems: { type: 'array', items: { type: 'string' } }
+        problems: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, page: { type: ['integer', 'null'] }, box }, required: ['text', 'page', 'box'] } }
       },
-      required: ['studentName', 'nameConfidence', 'attempted', 'marks', 'remarks', 'summary', 'problems']
+      required: ['studentName', 'nameConfidence', 'nameAt', 'attempted', 'marks', 'remarks', 'summary', 'problems']
     },
     prompt: [
       `These are pages of ONE student's answer script that the teacher has marked by hand, usually in red: ${pageList(images, sizes)}.`,
@@ -107,7 +108,7 @@ export function scriptJob(images: JobImage[], sizes: { width: number; height: nu
       '- Ignore printed marks such as [2] or "/25" on the question paper, and ticks or crosses without a number.',
       '- page = the 1-based page number in the list above; box = a rectangle around the written mark in that page image\'s pixels (x, y from the top-left corner, w, h), or null.',
       '- confidence: "high" only when the digit is clearly legible; note anything odd (crossed out and rewritten, half marks, a tick without a number).',
-      'Also give: the student\'s name as written; attempted = the questions the student answered; remarks = each comment the teacher wrote in words, such as "Thesis is too straightforward" (her exact words, with the question it belongs to, or null if it is about the whole script; leave out single-word spelling or grammar corrections and ticks); summary = one or two sentences for the teacher\'s records on how the student did, based on her marks and comments; problems = anything that needs the teacher\'s attention (an answered question with no mark, an unreadable mark, pages that seem to be missing).',
+      'Also give: the student\'s name as written, and nameAt = where it is written (page and box as above, or null); attempted = the questions the student answered; remarks = each comment the teacher wrote in words, such as "Thesis is too straightforward" (her exact words, with the question it belongs to, or null if it is about the whole script; leave out single-word spelling or grammar corrections and ticks); summary = one or two sentences for the teacher\'s records on how the student did, based on her marks and comments; problems = anything that needs the teacher\'s attention (an answered question with no mark, an unreadable mark, pages that seem to be missing), each with its text, and the page and box of the place it is about (as above; null if it is not about one place). In the text, call pages by their script page number.',
       'Keep problems for things she has to act on; an empty list is normal. Do NOT list: a question or component without separate part marks when the question has its own total (many teachers write only the total); questions the student did not choose; a mark written as a sum such as "18+2" when the result is clear; word counts, stray lines or corrections you could not read; a mark you already gave "low" confidence (it is flagged by itself). Do list a mark that was written over when it could be two different numbers.',
       notes.length ? `Notes from this teacher's earlier corrections (follow them):\n- ${notes.join('\n- ')}` : ''
     ].filter(Boolean).join('\n')

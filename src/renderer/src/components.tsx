@@ -140,15 +140,19 @@ export function Thumb({ testId, page, n, on, sm, onClick, style }: { testId: str
 }
 
 /** A stored page at full width, with the amber box round a mark. */
-export function PageView({ testId, page, box, onOpen }: { testId: string; page: ScriptPage; box?: Box; onOpen?: () => void }): React.JSX.Element {
+/** One page, with a box round the place in question, brought into view. A new `nudge` points to it again. */
+export function PageView({ testId, page, box, nudge, onOpen }: { testId: string; page: ScriptPage; box?: Box; nudge?: number; onOpen?: () => void }): React.JSX.Element {
   const url = usePageUrl(testId, page.file)
+  const mark = useRef<HTMLSpanElement>(null)
+  const at = box ? `${page.file} ${box.x} ${box.y}` : ''
+  useEffect(() => { if (url && at) mark.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [url, at, nudge])
   if (!url) return <div className="pageload"><Spinner size={18} /></div>
   const pad = 6 * (page.width / 600)
   return (
-    <div className="pageview" onClick={onOpen} style={{ cursor: onOpen ? 'zoom-in' : undefined }}>
+    <div className="pageview" onClick={onOpen} style={{ cursor: onOpen ? 'zoom-in' : undefined, aspectRatio: `${page.width} / ${page.height}` }}>
       <img src={url} alt="" draggable={false} />
       {box && (
-        <span className="hl" style={{
+        <span key={`${at} ${nudge ?? 0}`} ref={mark} className="hl" style={{
           left: `${((box.x - pad) / page.width) * 100}%`, top: `${((box.y - pad) / page.height) * 100}%`,
           width: `${((box.w + pad * 2) / page.width) * 100}%`, height: `${((box.h + pad * 2) / page.height) * 100}%`
         }} />

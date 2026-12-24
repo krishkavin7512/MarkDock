@@ -51,7 +51,7 @@ export function splitScript(sc: Script, parts: { studentId: string | null; fromP
     return {
       ...sc,
       id: k === 0 ? sc.id : crypto.randomUUID(),
-      studentId: p.studentId, readName: k === 0 ? sc.readName : null, nameConfidence: 'high',
+      studentId: p.studentId, readName: k === 0 ? sc.readName : null, nameConfidence: 'high', nameAt: undefined,
       pages: sc.pages.slice(p.fromPage, end), marks: {}, remarks: {}, overallRemark: '', attempted: undefined,
       status: 'queued', issues: [], readAt: undefined, pdf: k === 0 ? sc.pdf : undefined
     } satisfies Script
