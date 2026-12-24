@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ChevronRight, Download, ExternalLink, FileText, MoreHorizontal, Pencil, RefreshCw, ScanLine, Table2, Trash2, X } from 'lucide-react'
-import { paperTotal, percentage, questionMark, stats, structureTotal } from '@shared/marks'
+import { blankText, paperTotal, percentage, questionMark, stats, structureTotal } from '@shared/marks'
 import type { TestTab } from '@shared/types'
 import { cleanError, needsCheck, useApp } from '../state'
 import { useScan } from '../scan'
@@ -239,8 +239,8 @@ function StudentPanel({ ops, scriptId, cell, onClose, onEditText }: { ops: TestO
               <div className="pq-h">
                 <b>{q.label}</b>
                 <span className="num">
-                  {q.parts.length > 0 && <>{q.parts.map((p, k) => <span key={p.id}>{k > 0 && ' + '}<span className={unsure(p.id) ? 'amb' : ''}>{sc.marks[p.id]?.value ?? '–'}</span></span>)} = </>}
-                  <b className={unsure(q.id) ? 'amb' : ''}>{total ?? '–'}</b>
+                  {q.parts.some((p) => (sc.marks[p.id]?.value ?? null) !== null) && <>{q.parts.map((p, k) => <span key={p.id}>{k > 0 && ' + '}<span className={unsure(p.id) ? 'amb' : ''}>{sc.marks[p.id]?.value ?? '–'}</span></span>)} = </>}
+                  <b className={unsure(q.id) ? 'amb' : ''}>{total ?? (blankText(sc, q, test.structure) || '–')}</b>
                 </span>
               </div>
               <p className="rem" style={{ cursor: 'pointer' }} title="Click to change" onClick={() => onEditText({ scriptId: sc.id, key: q.id, kind: 'remark' })}>

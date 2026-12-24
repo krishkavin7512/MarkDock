@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { gradeFor, paperTotal, percentage, questionMark, ranks, stats, structureTotal } from '@shared/marks'
+import { blankText, gradeFor, paperTotal, percentage, questionMark, ranks, stats, structureTotal } from '@shared/marks'
 import type { ClassRoom, GradeBoundary, MarkCell, Question, Script, Test } from '@shared/types'
 import { Dot, Spinner } from './components'
 import { scriptTone } from './lib/issues'
@@ -53,7 +53,7 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
     setEditing(null)
   }
 
-  const markCell = (sc: Script, key: string, shown: number | null, cell: MarkCell | undefined, extra = ''): React.JSX.Element => {
+  const markCell = (sc: Script, key: string, shown: number | null, cell: MarkCell | undefined, extra = '', blank = ''): React.JSX.Element => {
     if (pending(sc)) return <td key={key} className={`m ${extra}`}><span className="cell"><span className="skel" /></span></td>
     if (editing?.scriptId === sc.id && editing.key === key) {
       return (
@@ -68,11 +68,11 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
     const startEdit = (v: string): void => setEditing({ scriptId: sc.id, key, value: v })
     return (
       <td key={key} className={`m ${extra}`}>
-        <button type="button" className={`cell ${tone} ${isSel ? 'sel' : ''}`} title={cell?.note ?? undefined}
+        <button type="button" className={`cell ${tone} ${isSel ? 'sel' : ''}`} title={cell?.note ?? (shown === null && blank === '–' ? 'No separate mark written for this part' : undefined)}
           onClick={() => onSelect({ scriptId: sc.id, key, kind: 'mark' })}
           onDoubleClick={() => startEdit(shown === null ? '' : String(shown))}
           onKeyDown={(e) => { if (/^[0-9.]$/.test(e.key)) { e.preventDefault(); startEdit(e.key) } if (e.key === 'Enter') startEdit(shown === null ? '' : String(shown)) }}>
-          {shown ?? (empty(sc) ? <span className="faint">–</span> : '')}
+          {shown ?? <span className="blank">{blank || (empty(sc) ? '–' : '')}</span>}
         </button>
       </td>
     )
@@ -99,7 +99,7 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
     )
   }
 
-  const avg = (vals: (number | null)[]): string => { const a = stats(vals).average; return a === null ? '' : a.toFixed(1).replace(/\.0$/, '') }
+  const avg = (vals: (number | null)[]): string => { const a = stats(vals).average; return a === null ? '–' : a.toFixed(1).replace(/\.0$/, '') }
   const done = rows.filter((_, i) => totals[i] !== null)
 
   return (
@@ -132,8 +132,8 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
               <td className="sx">{i + 1}</td>
               {nameCell(sc)}
               {s.questions.flatMap((q) => [
-                ...q.parts.map((p) => markCell(sc, p.id, sc.marks[p.id]?.value ?? null, sc.marks[p.id])),
-                markCell(sc, q.id, questionMark(sc, q), sc.marks[q.id], 'qt'),
+                ...q.parts.map((p) => markCell(sc, p.id, sc.marks[p.id]?.value ?? null, sc.marks[p.id], '', blankText(sc, q, s, true))),
+                markCell(sc, q.id, questionMark(sc, q), sc.marks[q.id], 'qt', blankText(sc, q, s)),
                 ...(remarks ? [textCell(sc, q.id, sc.remarks[q.id] ?? '', 'remark')] : [])
               ])}
               {markCell(sc, 'total', total, sc.marks.total, 'tot')}

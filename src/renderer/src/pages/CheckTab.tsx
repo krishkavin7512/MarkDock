@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, ChevronRight, Info, RefreshCw, Trash2, XCircle } from 'lucide-react'
-import { nameSimilarity } from '@shared/names'
+import { AlertTriangle, Check, ChevronRight, Info, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { nameSimilarity, tidyName } from '@shared/names'
 import { questionMark } from '@shared/marks'
-import type { Issue, Script } from '@shared/types'
+import type { ClassRoom, Issue, Script } from '@shared/types'
 import { needsCheck, studentName, useApp } from '../state'
 import { Dot, Empty, PageView, plural, Spinner, Thumb, ownPageUrl } from '../components'
 import { Viewer } from '../Viewer'
@@ -112,17 +112,13 @@ function IssueFix({ ops, sc, issue, last }: { ops: TestOps; sc: Script; issue: I
   const { test, cls } = ops
   switch (issue.kind) {
     case 'name': {
-      const ranked = [...cls.students].map((s) => ({ s, score: sc.readName ? Math.max(nameSimilarity(sc.readName, s.name), ...s.aliases.map((a) => nameSimilarity(sc.readName!, a))) : 0 })).sort((a, b) => b.score - a.score)
       return (
         <>
           <div className="note a"><AlertTriangle size={15} /><div><b>{sc.readName ? 'Name not found in the class list.' : 'No name could be read.'}</b>{sc.readName ? ` Written as “${sc.readName}”.` : ' Look at the first page.'}</div></div>
-          <label className="field"><span>Who is this?</span>
-            <select className="inp" aria-label="Student" value={sc.studentId ?? ''} onChange={(e) => void ops.setStudent(sc, e.target.value || null)}>
-              <option value="">Choose a student…</option>
-              {ranked.map(({ s, score }, k) => <option key={s.id} value={s.id}>{s.name}{k === 0 && score >= 0.5 ? ' · best match' : ''}</option>)}
-            </select>
-            {sc.readName && <p className="hint">“{sc.readName}” is remembered for next time.</p>}
-          </label>
+          <div className="field"><span>Who is this?</span>
+            <StudentPick cls={cls} value={sc.studentId ?? ''} written={sc.readName} label="Student" onPick={(id) => ops.setStudent(sc, id || null)} onAdd={ops.addStudent} />
+            {sc.readName && cls.students.length > 0 && <p className="hint">“{sc.readName}” is remembered for next time.</p>}
+          </div>
         </>
       )
     }
@@ -193,6 +189,42 @@ function MarkInput({ ops, sc, k, wide }: { ops: TestOps; sc: Script; k: string; 
   return <input className={`inp mono ${unsure ? 'bad' : ''}`} style={wide ? { width: 90, textAlign: 'right' } : undefined} aria-label={k} value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
 }
 
+/** The class list, best match first, with a way to add someone who isn't on it. */
+function StudentPick({ cls, value, written, label, onPick, onAdd }: {
+  cls: ClassRoom; value: string; written: string | null; label: string
+  onPick: (id: string) => void | Promise<void>; onAdd: (name: string) => Promise<string>
+}): React.JSX.Element {
+  const [adding, setAdding] = useState(!cls.students.length)
+  const [name, setName] = useState(written ? tidyName(written) : '')
+  const [saving, setSaving] = useState(false)
+  const ranked = cls.students.map((s) => ({ s, score: written ? Math.max(nameSimilarity(written, s.name), ...s.aliases.map((a) => nameSimilarity(written, a))) : 0 })).sort((a, b) => b.score - a.score)
+
+  const add = async (): Promise<void> => {
+    if (!name.trim() || saving) return
+    setSaving(true)
+    try { await onPick(await onAdd(name)); setAdding(false) } finally { setSaving(false) }
+  }
+
+  if (adding) {
+    return (
+      <>
+        <input className="inp" aria-label={`${label}: new name`} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void add() }} />
+        <div className="row">
+          <button type="button" className="btn" disabled={!name.trim() || saving} onClick={() => void add()}><Plus size={15} />Add to {cls.name}</button>
+          {cls.students.length > 0 && <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>}
+        </div>
+      </>
+    )
+  }
+  return (
+    <select className="inp" aria-label={label} value={value} onChange={(e) => { if (e.target.value === 'new') setAdding(true); else void onPick(e.target.value) }}>
+      <option value="">Choose a student…</option>
+      {ranked.map(({ s, score }, k) => <option key={s.id} value={s.id}>{s.name}{k === 0 && score >= 0.5 ? ' · best match' : ''}</option>)}
+      <option value="new">Add a new student…</option>
+    </select>
+  )
+}
+
 /* ------------------------------------------------------------------ whose pages are these? */
 
 function Whose({ ops, sc }: { ops: TestOps; sc: Script }): React.JSX.Element {
@@ -214,11 +246,8 @@ function Whose({ ops, sc }: { ops: TestOps; sc: Script }): React.JSX.Element {
       await ops.refile(sc, mode === 'one' ? [{ studentId: one, fromPage: 0 }] : [{ studentId: a, fromPage: 0 }, { studentId: b, fromPage: cut }])
     } finally { setFiling(false) }
   }
-  const pick = (value: string, set: (v: string) => void, label: string): React.JSX.Element => (
-    <select className="inp" aria-label={label} value={value} onChange={(e) => set(e.target.value)}>
-      <option value="">Choose a student…</option>
-      {cls.students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-    </select>
+  const pick = (value: string, set: (v: string) => void, label: string, written: string | null): React.JSX.Element => (
+    <StudentPick cls={cls} value={value} written={written} label={label} onPick={set} onAdd={ops.addStudent} />
   )
 
   return (
@@ -234,15 +263,15 @@ function Whose({ ops, sc }: { ops: TestOps; sc: Script }): React.JSX.Element {
       </div>
       <div className={`opt ${mode === 'one' ? 'on' : ''}`}>
         <label><input type="radio" name="whose" checked={mode === 'one'} onChange={() => setMode('one')} />One student</label>
-        {mode === 'one' && <div style={{ width: 280 }}>{pick(one, setOne, 'Student')}</div>}
+        {mode === 'one' && <div style={{ width: 280 }}>{pick(one, setOne, 'Student', sc.readName)}</div>}
       </div>
       <div className={`opt ${mode === 'two' ? 'on' : ''}`}>
         <label><input type="radio" name="whose" checked={mode === 'two'} onChange={() => setMode('two')} />Two students</label>
         {mode === 'two' && <>
           <p className="hint">Click the page where the second student starts.</p>
           <div className="two">
-            <label className="field"><span>{range(1, cut)}</span>{pick(a, setA, 'First student')}</label>
-            <label className="field"><span>{range(cut + 1, sc.pages.length)}</span>{pick(b, setB, 'Second student')}</label>
+            <div className="field"><span>{range(1, cut)}</span>{pick(a, setA, 'First student', sc.readName)}</div>
+            <div className="field"><span>{range(cut + 1, sc.pages.length)}</span>{pick(b, setB, 'Second student', null)}</div>
           </div>
         </>}
       </div>

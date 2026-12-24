@@ -92,6 +92,8 @@ flowchart TD
   P3 --> LIST
 ```
 
+**No duplicates.** Typing a year that is there already (2026-27 or 2026/27) opens it instead of making a second one. Running setup again adds to the year and classes that are there.
+
 **Other spellings.** Students write their names differently ("M.V. Anika", "Anika M V"). MarkDock matches names loosely. When she picks the right student for a script herself, the spelling on that script is saved, so next time it matches by itself.
 
 ---
@@ -227,7 +229,7 @@ She only looks at what MarkDock flags. **Needs checking** in the sidebar counts 
 flowchart TD
   A["Needs checking in the sidebar, then Check,<br/>or a test's Check tab"] --> P["Left: the scripts to check, oldest first.<br/>Middle: the pages, with a box round the mark in question.<br/>Right: what to fix"]
   P --> WHY{"What does it say?"}
-  WHY -->|"Name not found in the class list"| N["Pick the student: the best match is marked.<br/>The spelling is remembered"]
+  WHY -->|"Name not found in the class list"| N["Pick the student: the best match is marked.<br/>The spelling is remembered. Not on the list?<br/>Add a new student, with the name filled in from the script"]
   WHY -->|"Q3 doesn't add up"| S["Fix the misread part or the written total<br/>right there"]
   WHY -->|"A mark is hard to read"| U["Read it on the page, type the number"]
   WHY -->|"No marking found"| UM["Type the marks, or Remove from this test"]
@@ -276,6 +278,8 @@ flowchart TD
   SAVE --> LEARN["If it corrected Claude,<br/>MarkDock remembers the correction"]
   G --> COL["Grey: read by Claude. White: typed by her.<br/>Amber: unsure. Grey bars: still being read"]
 ```
+
+**Cells without a mark** say why. *Not chosen*: the student answered other questions instead (answer one of 2 to 5). *Not answered*: the student answered too few. *No mark*: answered, but no mark was found. A dash under a part means no separate mark was read for it. The Excel file says the same.
 
 **Question mark:** the total she wrote for the question if there is one, otherwise the sum of its parts. **Paper total:** the sum of the question marks. If she wrote a total on the script and it differs, the script goes to Check.
 

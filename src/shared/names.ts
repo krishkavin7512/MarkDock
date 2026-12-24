@@ -10,6 +10,12 @@ export function normalizeName(s: string): string[] {
   return s.toLowerCase().replace(/[^a-z\s.]/g, ' ').replace(/\./g, ' ').split(/\s+/).filter(Boolean)
 }
 
+/** A name off a script, tidied for a class list: "CHRIS JOHN  A." becomes "Chris John A". */
+export function tidyName(written: string): string {
+  return written.replace(/[.,]+(?=\s|$)/g, '').replace(/\s+/g, ' ').trim().split(' ')
+    .map((w) => (w.length > 2 && (w === w.toUpperCase() || w === w.toLowerCase()) && !w.includes('.') ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w)).join(' ')
+}
+
 function lev(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
   for (let j = 1; j <= b.length; j++) d[0][j] = j

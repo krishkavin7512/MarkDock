@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs'
-import { gradeFor, paperTotal, percentage, questionMark, ranks, stats, structureTotal } from '@shared/marks'
+import { blankText, gradeFor, paperTotal, percentage, questionMark, ranks, stats, structureTotal } from '@shared/marks'
 import type { ClassRoom, Script, Settings, Test } from '@shared/types'
 
 /**
@@ -20,8 +20,8 @@ export async function exportTest(path: string, test: Test, cls: ClassRoom, scrip
     { header: 'Student', sub: '', width: 26, get: (sc) => cls.students.find((st) => st.id === sc.studentId)?.name ?? sc.readName ?? '(unknown)' }
   ]
   for (const q of s.questions) {
-    for (const p of q.parts) cols.push({ header: q.label, sub: `${p.label}${p.max !== null ? ` /${p.max}` : ''}`, width: 7, key: p.id, get: (sc) => sc.marks[p.id]?.value ?? null })
-    cols.push({ header: q.label, sub: `Total${q.max !== null ? ` /${q.max}` : ''}`, width: 9, key: q.id, get: (sc) => questionMark(sc, q) })
+    for (const p of q.parts) cols.push({ header: q.label, sub: `${p.label}${p.max !== null ? ` /${p.max}` : ''}`, width: 7, key: p.id, get: (sc) => sc.marks[p.id]?.value ?? (blankText(sc, q, s, true) || null) })
+    cols.push({ header: q.label, sub: `Total${q.max !== null ? ` /${q.max}` : ''}`, width: 13, key: q.id, get: (sc) => questionMark(sc, q) ?? (blankText(sc, q, s) || null) })
     cols.push({ header: q.label, sub: 'Remarks', width: 34, wrap: true, get: (sc) => sc.remarks[q.id] ?? null })
   }
   const totals = scripts.map((sc) => paperTotal(sc, s))

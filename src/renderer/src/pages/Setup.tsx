@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, Cloud, ExternalLink, Folder, Pencil, Plus, RefreshCw, Search, Users, X } from 'lucide-react'
 import { DEFAULT_BOUNDARIES } from '@shared/marks'
-import type { ClaudeStatus, ClassRoom, GradeBoundary } from '@shared/types'
+import { addYearAndClasses } from '@shared/years'
+import type { ClaudeStatus, GradeBoundary } from '@shared/types'
 import { cleanError, uid, useApp } from '../state'
 import { Boundaries, Dot, Field, IconBtn, plural, Spinner } from '../components'
 import { parseRoster, toStudents } from '../lib/roster'
@@ -56,10 +57,11 @@ export function Setup(): React.JSX.Element {
     setSaving(true)
     try {
       await saveSettings({ libraryDir, backupDir, gradeBoundaries: bounds })
-      const yearId = uid()
-      const rooms: ClassRoom[] = allClasses.filter((c) => c.name.trim()).map((c) => ({ id: uid(), yearId, name: c.name.trim(), students: toStudents(parseRoster(c.list)) }))
-      await updateLibrary((l) => ({ ...l, years: [...l.years, { id: yearId, name: year.trim() || 'This year' }], classes: [...l.classes, ...rooms] }))
-      await saveSettings({ setupDone: true, currentYearId: yearId, lastView: rooms[0] ? { kind: 'class', id: rooms[0].id } : undefined })
+      // Setup can run again on a library that is already in use: read it first, and add to it.
+      const rooms = allClasses.filter((c) => c.name.trim()).map((c) => ({ name: c.name.trim(), students: toStudents(parseRoster(c.list)) }))
+      const next = addYearAndClasses(await window.markdock.library(), year.trim() || 'This year', rooms, uid)
+      await updateLibrary(() => next.library)
+      await saveSettings({ setupDone: true, currentYearId: next.yearId, lastView: next.firstClassId ? { kind: 'class', id: next.firstClassId } : undefined })
       toast('MarkDock is ready', 'ok')
     } catch (e) {
       toast(cleanError(e), 'crit')

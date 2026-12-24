@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, BookOpen, ChevronDown, ChevronRight, Inbox, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { findYear } from '@shared/years'
 import type { ClassRoom } from '@shared/types'
 import { AppProvider, needsCheck, uid, useApp } from './state'
 import { ScanProvider, useScan } from './scan'
@@ -57,8 +58,10 @@ function Sidebar(): React.JSX.Element {
     go(c ? { kind: 'class', id: c.id } : { kind: 'none' })
   }
   const addYear = async (name: string): Promise<void> => {
-    const id = uid()
-    await updateLibrary((l) => ({ ...l, years: [...l.years, { id, name }] }))
+    // Typed a year that is there already ("2026-27" or "2026–27"): open it, don't make a second one.
+    const old = findYear(library.years, name)
+    const id = old?.id ?? uid()
+    if (!old) await updateLibrary((l) => ({ ...l, years: [...l.years, { id, name }] }))
     setNewYear(null)
     await switchYear(id)
   }

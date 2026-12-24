@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { boundariesFor } from '@shared/marks'
 import type { ClassRoom, GradeBoundary, Script, Test, TestStructure } from '@shared/types'
 import { cleanError, useApp } from './state'
+import { toStudents } from './lib/roster'
 import { refreshIssues, rereadScript, splitScript } from './lib/review'
 
 /** What the test tabs do to a test and its scripts. */
@@ -19,6 +20,8 @@ export interface TestOps {
   patchScriptRaw: (id: string, fn: (s: Script) => Script) => Promise<void>
   editMark: (scriptId: string, key: string, value: number | null) => void
   setStudent: (sc: Script, studentId: string | null) => Promise<void>
+  /** Puts a new student on the class list (or finds the one with that name) and gives their id. */
+  addStudent: (name: string) => Promise<string>
   reread: (sc: Script) => Promise<void>
   refile: (sc: Script, parts: { studentId: string | null; fromPage: number }[]) => Promise<void>
   deleteScript: (sc: Script) => Promise<void>
@@ -59,6 +62,18 @@ export function useTestOps(testId: string): TestOps | null {
     }
     await patchScript(sc.id, (s) => ({ ...s, studentId }))
     await syncPdfs(testId)
+  }
+
+  const addStudent = async (name: string): Promise<string> => {
+    const [fresh] = toStudents([{ name: name.trim() }])
+    let id = fresh.id
+    await updateLibrary((l) => ({ ...l, classes: l.classes.map((c) => {
+      if (c.id !== cls.id) return c
+      const there = c.students.find((s) => s.name.toLowerCase() === fresh.name.toLowerCase())
+      if (there) { id = there.id; return c }
+      return { ...c, students: [...c.students, fresh] }
+    }) }))
+    return id
   }
 
   const readOne = async (sc: Script, keepStudent: boolean): Promise<void> => {
@@ -104,6 +119,6 @@ export function useTestOps(testId: string): TestOps | null {
 
   return {
     test, cls, list, boundaries: boundariesFor(test, settings.gradeBoundaries), busy,
-    patchTest, saveStructure, patchScript, patchScriptRaw, editMark, setStudent, reread, refile, deleteScript
+    patchTest, saveStructure, patchScript, patchScriptRaw, editMark, setStudent, addStudent, reread, refile, deleteScript
   }
 }

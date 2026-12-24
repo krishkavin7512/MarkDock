@@ -27,6 +27,22 @@ export function paperTotal(script: Script, s: TestStructure): number | null {
   return tidy(qs.reduce<number>((a, b) => a + (b ?? 0), 0))
 }
 
+/**
+ * What a cell without a mark says, so the sheet never leaves her guessing.
+ * A question the student skipped is "Not chosen" when the questions they did
+ * answer already make up the whole paper (answer one of 2 to 5), otherwise
+ * "Not answered". An answered question with no mark is "No mark". A part is a
+ * dash. Empty when the script hasn't been read.
+ */
+export function blankText(script: Script, q: Question, s: TestStructure, part = false): string {
+  if (!script.attempted?.length) return ''
+  const did = (x: Question): boolean => script.attempted!.includes(x.id) || questionMark(script, x) !== null
+  if (part) return '–'
+  if (did(q)) return 'No mark'
+  const answered = s.questions.filter(did).reduce((n, x) => n + (x.max ?? 0), 0)
+  return s.total !== null && answered >= s.total ? 'Not chosen' : 'Not answered'
+}
+
 /** Addition checks: parts against the question total, questions against the paper total. */
 export function sumIssues(script: Script, s: TestStructure): Issue[] {
   const out: Issue[] = []
