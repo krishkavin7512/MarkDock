@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MarkDock · Scan the marked scripts. The marks sheet fills itself.</title>
-<meta name="description" content="A free Windows app for teachers who mark by hand. MarkDock reads the marks and remarks off scanned answer scripts with Claude, files every page under the right student, and builds a marks sheet you can check and export to Excel.">
+<title>MarkDock · Scan the scripts. The marks sheet fills itself.</title>
+<meta name="description" content="A free Windows app for teachers. MarkDock reads the marks and remarks off scanned answer scripts, or has Claude mark and correct them from your mark scheme. It files every page under the right student, and builds a marks sheet you can check and export to Excel.">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="MarkDock · The marks sheet fills itself">
-<meta property="og:description" content="Scan hand-marked answer scripts. MarkDock reads every mark and remark, files the pages under each student, and builds the marks sheet. Free for Windows.">
+<meta property="og:description" content="Scan answer scripts. MarkDock reads your red marks, or Claude marks and corrects them from your mark scheme. Pages filed, marks sheet built. Free for Windows.">
 <meta property="og:url" content="https://krishkavin7512.github.io/MarkDock/">
 <meta property="og:image" content="https://krishkavin7512.github.io/MarkDock/images/marks.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -142,7 +142,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.08; letter-spacing: -.0
 .shot .cap { transition: opacity .25s; }
 
 /* features */
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 48px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 48px; }
 .card { background: var(--bg); padding: 26px 24px 28px; transition: background .2s; }
 .card:hover { background: #0e0e0e; }
 .card .ic { width: 36px; height: 36px; border-radius: var(--r); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--ink); background: var(--bg-2); }
@@ -210,6 +210,7 @@ footer .sp { flex: 1; }
 @media (max-width: 960px) {
   .nav { display: none; }
   .grid { grid-template-columns: repeat(2, 1fr); }
+  .grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .shot { grid-template-columns: 1fr; gap: 20px; }
   .priv { grid-template-columns: 1fr; gap: 32px; }
   .inst { grid-template-columns: 1fr; }
@@ -261,21 +262,21 @@ footer .sp { flex: 1; }
     </nav>
     <span class="sp"></span>
     <a class="gh" href="https://github.com/krishkavin7512/MarkDock" aria-label="MarkDock on GitHub"><svg><use href="#github"/></svg></a>
-    <a class="btn pri sm" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.3/MarkDock-Setup-0.2.3.exe"><svg class="win"><use href="#win"/></svg>Download</a>
+    <a class="btn pri sm" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.3.0/MarkDock-Setup-0.3.0.exe"><svg class="win"><use href="#win"/></svg>Download</a>
   </div>
 </header>
 
 <main>
 <div class="hero">
   <div class="wrap">
-    <a class="pill" href="https://github.com/krishkavin7512/MarkDock/releases/latest"><span class="dot"></span><b data-ver>v0.2.3</b> is out · click a problem to see where it is</a>
-    <h1>Scan the marked scripts.<br>The marks sheet <span class="r">fills itself.</span></h1>
-    <p class="lede">MarkDock reads every mark and remark you wrote on your students' answer scripts, files each page under the right name, and builds the marks sheet. You only check what it wasn't sure about.</p>
+    <a class="pill" href="https://github.com/krishkavin7512/MarkDock/releases/latest"><span class="dot"></span><b data-ver>v0.3.0</b> is out · Claude marks unmarked scripts</a>
+    <h1>Scan the scripts.<br>The marks sheet <span class="r">fills itself.</span></h1>
+    <p class="lede">Marked them in red? MarkDock reads every mark and remark. Not marked yet? Claude marks them from your mark scheme and corrects them line by line. Every page is filed under the right name, and you check the result.</p>
     <div class="ctas">
-      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.3/MarkDock-Setup-0.2.3.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
+      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.3.0/MarkDock-Setup-0.3.0.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
       <a class="btn" href="https://github.com/krishkavin7512/MarkDock"><svg class="i" style="fill:currentColor;stroke:none"><use href="#github"/></svg>View on GitHub</a>
     </div>
-    <p class="meta"><span data-ver>v0.2.3</span> · <span data-size>142 MB</span> · Windows 10 and 11 · Free <span class="warn">· MarkDock runs on Windows</span></p>
+    <p class="meta"><span data-ver>v0.3.0</span> · <span data-size>142 MB</span> · Windows 10 and 11 · Free <span class="warn">· MarkDock runs on Windows</span></p>
 
     <div class="stage">
       <div class="paper" aria-hidden="true"><img src="images/script-page-1.jpg" alt="" width="700" height="990"></div>
@@ -302,15 +303,15 @@ footer .sp { flex: 1; }
     <div class="rv">
       <span class="eyebrow">How it works</span>
       <h2>From a pile of paper to a marks sheet in three steps.</h2>
-      <p class="sub">Mark the way you always do, in red. MarkDock does the reading, the adding up and the filing.</p>
+      <p class="sub">Mark in red the way you always do, or let Claude mark from your mark scheme. MarkDock does the reading, the adding up and the filing.</p>
     </div>
     <div class="steps rv">
-      <div class="step"><span class="n">01</span><h3>Scan the pile</h3><p>Put the marked scripts in the printer's feeder and press Scan. Written on both sides? Turn the pile round and scan the backs. Any other scanner works through a PDF.</p></div>
-      <div class="step"><span class="n">02</span><h3>Claude reads it</h3><p>Pages are sorted, turned the right way up and split into one script per student. Every circled mark, question total and remark is read and matched to the class list.</p></div>
+      <div class="step"><span class="n">01</span><h3>Scan the pile</h3><p>Put the scripts in the printer's feeder and press Scan. Written on both sides? Turn the pile round and scan the backs. Any other scanner works through a PDF.</p></div>
+      <div class="step"><span class="n">02</span><h3>Claude reads or marks it</h3><p>Pages are sorted, turned the right way up and split into one script per student. Your red marks and remarks are read. An unmarked script gets marks, corrections and remarks.</p></div>
       <div class="step"><span class="n">03</span><h3>Check and export</h3><p>Anything unsure waits for you beside its page, with the spot outlined. Everything else is already in the marks sheet, one click from Excel.</p></div>
     </div>
     <div class="flow rv" aria-label="What happens to a scanned pile">
-      <span>Scanned pile</span><i></i><span>Blanks dropped, pages sorted</span><i></i><span>One script per student</span><i></i><span class="hot">Marks and remarks read</span><i></i><span>Unsure ones to Check</span><i></i><span>Excel · PDFs</span>
+      <span>Scanned pile</span><i></i><span>Blanks dropped, pages sorted</span><i></i><span>One script per student</span><i></i><span class="hot">Marks read, or given by Claude</span><i></i><span>You check</span><i></i><span>Excel · PDFs</span>
     </div>
   </div>
 </section>
@@ -341,12 +342,13 @@ footer .sp { flex: 1; }
     </div>
     <div class="grid rv">
       <div class="card"><div class="ic"><svg class="i"><use href="#i-pen"/></svg></div><h3>Reads your marking</h3><p>Part marks, question totals, the paper total, essay marks and remarks, in red ink. Additions are checked against what you wrote.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-check"/></svg></div><h3>Marks unmarked scripts</h3><p>Marks from your mark scheme with a reason for each, line-by-line corrections, remarks and a corrected PDF to print.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Knows whose script it is</h3><p>Reads the name and matches it to the class list, nicknames and misspellings included. Names you confirm are remembered.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-layers"/></svg></div><h3>Sorts messy piles</h3><p>Drops blank pages, turns upside-down ones, puts pages in order and asks only when it can't tell whose pages they are.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-table"/></svg></div><h3>Live marks sheet</h3><p>Editable cells, totals, percentages, grades, ranks and class averages. Export a formatted Excel workbook.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-folder"/></svg></div><h3>A tidy library</h3><p>Years, classes and tests in one sidebar. Every script saved as a PDF under Scripts, by year, class and test.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-spark"/></svg></div><h3>Learns from you</h3><p>Every correction is remembered. Repeated ones become notes Claude follows the next time it reads.</p></div>
-      <div class="card"><div class="ic"><svg class="i"><use href="#i-pause"/></svg></div><h3>Copes with limits</h3><p>Hit your Claude plan's usage limit? Reading pauses and carries on by itself when it resets. Nothing is lost.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-pause"/></svg></div><h3>Copes with limits</h3><p>Hit your Claude plan's usage limit? Reading and marking pause, then carry on by themselves when it resets. Nothing is lost.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-cloud"/></svg></div><h3>Backed up</h3><p>An automatic copy of the library in your Google Drive or OneDrive folder, plus Back up now.</p></div>
     </div>
   </div>
@@ -361,7 +363,7 @@ footer .sp { flex: 1; }
     </div>
     <div class="plist rv">
       <div><svg class="i ic"><use href="#i-laptop"/></svg><p style="margin:0"><b>The library lives on your laptop</b><span>Scans, marks, PDFs and class lists, in a plain folder you choose.</span></p></div>
-      <div><svg class="i ic"><use href="#i-eye"/></svg><p style="margin:0"><b>Claude sees only what it needs</b><span>Small thumbnails to sort the pages, the name page and the marked pages to read them. Blank pages are never sent.</span></p></div>
+      <div><svg class="i ic"><use href="#i-eye"/></svg><p style="margin:0"><b>Claude sees only what it needs</b><span>Small thumbnails to sort the pages, the name page and the marked pages to read them, or every written page if Claude marks the script. Blank pages are never sent.</span></p></div>
       <div><svg class="i ic"><use href="#i-shield"/></svg><p style="margin:0"><b>No tracking, no MarkDock cloud</b><span>The backup is a copy in your own Google Drive or OneDrive folder.</span></p></div>
     </div>
   </div>
@@ -379,12 +381,12 @@ footer .sp { flex: 1; }
         <span class="n">1</span><h3>Install Claude Code</h3>
         <p class="grow">Open PowerShell, paste these two lines, and sign in with your Claude Pro or Max account.</p>
         <pre class="code"><span class="c">&gt; </span>irm https://claude.ai/install.ps1 | iex
-<span class="c">&gt; </span>claude auth login<button class="copy" type="button" aria-label="Copy the commands" data-copy="irm https://claude.ai/install.ps1 | iex&#10;claude auth login"><svg class="i"><use href="#i-copy"/></svg></button></pre>
+<span class="c">&gt; </span>&amp; "$env:USERPROFILE\.local\bin\claude.exe" auth login<button class="copy" type="button" aria-label="Copy the commands" data-copy="irm https://claude.ai/install.ps1 | iex&#10;&amp; &quot;$env:USERPROFILE\.local\bin\claude.exe&quot; auth login"><svg class="i"><use href="#i-copy"/></svg></button></pre>
       </div>
       <div class="ist">
         <span class="n">2</span><h3>Download MarkDock</h3>
         <p class="grow">Run the installer. It isn't code-signed yet, so if Windows SmartScreen warns you, choose <b style="color:var(--ink)">More info → Run anyway</b>.</p>
-        <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.3/MarkDock-Setup-0.2.3.exe"><svg class="i"><use href="#i-dl"/></svg><span>MarkDock-Setup-<span data-vnum>0.2.3</span>.exe</span></a>
+        <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.3.0/MarkDock-Setup-0.3.0.exe"><svg class="i"><use href="#i-dl"/></svg><span>MarkDock-Setup-<span data-vnum>0.3.0</span>.exe</span></a>
       </div>
       <div class="ist">
         <span class="n">3</span><h3>Follow the setup</h3>
@@ -396,7 +398,7 @@ footer .sp { flex: 1; }
       <span><svg class="i"><use href="#i-check"/></svg>Windows 10 or 11, 64-bit</span>
       <span><svg class="i"><use href="#i-check"/></svg>Claude Pro or Max plan</span>
       <span><svg class="i"><use href="#i-check"/></svg>Canon PIXMA G4780 for one-click scanning, or any scanner through a PDF</span>
-      <span><svg class="i"><use href="#i-check"/></svg>Internet while scripts are read</span>
+      <span><svg class="i"><use href="#i-check"/></svg>Internet while scripts are read or marked</span>
     </div>
   </div>
 </section>
@@ -408,10 +410,11 @@ footer .sp { flex: 1; }
       <h2>Questions, answered.</h2>
     </div>
     <div class="faq rv">
-      <details><summary>Does MarkDock mark the scripts?</summary><p>Not yet. It reads the marks you've already written. A script with no red marking is still filed under the student's name and flagged "No marking found", so you can type the marks in or remove it. Marking unmarked scripts is on the roadmap.</p></details>
-      <details><summary>What does it cost?</summary><p>MarkDock is free. Reading uses your own Claude Pro or Max plan through Claude Code, so there's no API key and nothing extra to pay.</p></details>
+      <details><summary>Does MarkDock mark the scripts?</summary><p>Yes, from version 0.3.0. Add the question paper and mark scheme, and Claude marks every script that has no red marking, with corrections and remarks. If you marked a script yourself, MarkDock reads your marks and leaves them alone.</p></details>
+      <details><summary>Can I trust Claude's marks?</summary><p>Treat them as suggestions. They can be well away from yours, and in our first trials they were usually lower. Each mark comes with its reason, and every script waits in Check until you press Looks right.</p></details>
+      <details><summary>What does it cost?</summary><p>MarkDock is free. Reading and marking use your own Claude Pro or Max plan through Claude Code, so there's no API key and nothing extra to pay.</p></details>
       <details><summary>What if it reads a mark wrong?</summary><p>Click the mark and the page opens with the spot it was read from outlined. Type the right number. MarkDock remembers the correction, and repeated corrections become notes Claude follows next time.</p></details>
-      <details><summary>Do I have to mark in red?</summary><p>Yes, for now. MarkDock finds the marked pages by their red ink, so marking in another colour isn't picked up yet.</p></details>
+      <details><summary>Do I have to mark in red?</summary><p>If you mark the scripts yourself, yes. MarkDock finds your marking by its red ink. A script marked in another colour looks unmarked, so Claude would mark it again.</p></details>
       <details><summary>Which scanners work?</summary><p>The Canon PIXMA G4780 scans straight into the app over Wi-Fi, 35 sheets at a time. With any other scanner, scan to a PDF (or photograph the pages) and use Import a scanned PDF.</p></details>
       <details><summary>Is there a Mac version?</summary><p>Not at the moment. MarkDock is Windows only.</p></details>
     </div>
@@ -421,13 +424,13 @@ footer .sp { flex: 1; }
 <div class="end">
   <div class="wrap rv">
     <img src="assets/icon.png" alt="" width="64" height="64">
-    <h2>Spend the weekend marking,<br>not typing up marks.</h2>
+    <h2>Spend less of the weekend<br>on the marking pile.</h2>
     <p class="sub" style="margin:0 auto 32px">Free for Windows. Bring your own Claude plan.</p>
     <div class="ctas" style="margin-top:0">
-      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.2.3/MarkDock-Setup-0.2.3.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
+      <a class="btn pri" data-dl href="https://github.com/krishkavin7512/MarkDock/releases/download/v0.3.0/MarkDock-Setup-0.3.0.exe"><svg class="win"><use href="#win"/></svg>Download for Windows</a>
       <a class="btn" href="https://github.com/krishkavin7512/MarkDock/releases">All releases</a>
     </div>
-    <p class="meta"><span data-ver>v0.2.3</span> · <span data-size>142 MB</span></p>
+    <p class="meta"><span data-ver>v0.3.0</span> · <span data-size>142 MB</span></p>
   </div>
 </div>
 </main>
@@ -473,6 +476,7 @@ footer .sp { flex: 1; }
   // Tour
   const SHOTS = [
     { k: 'Marks', img: 'marks.png', h: 'The marks sheet', p: 'Every part, question total, paper total, percentage, grade and rank, with the class average underneath.', li: ['Click a mark to see where it was read on the page', 'Grey was read by Claude, white was typed by you, amber was unsure', 'Export to a formatted Excel workbook'], alt: 'The marks sheet with a script open beside it and a mark outlined on the page' },
+    { k: 'Corrections', img: 'corrections.png', h: 'Marked and corrected by Claude', p: 'Scripts with no red marking are marked from your mark scheme, with every line checked.', li: ['Numbered corrections on the page, each with its reason', 'A reason for every mark, and remarks written to the student', 'Change anything, then print the corrected PDF'], alt: 'A script marked by Claude: numbered corrections on the page and the marks, reasons and remarks beside it' },
     { k: 'Check', img: 'check.png', h: 'Check only the unsure', p: 'Scripts MarkDock couldn’t be certain about wait here, oldest first, each beside its page.', li: ['Hard-to-read marks, outlined on the page', 'Questions whose parts don’t add up', 'Names not on the class list, and pages it can’t place'], alt: 'The Check tab with a hard-to-read mark outlined and a box to confirm it' },
     { k: 'Scan', img: 'scan.png', h: 'Scanning that files itself', p: 'Scan straight from the printer’s feeder. Each batch shows every student it filed and their total.', li: ['Up to 35 sheets at a time, both sides', 'Blank pages dropped, upside-down pages turned', 'Or import a PDF from any scanner'], alt: 'The Scan tab with a batch filed under each student' },
     { k: 'New test', img: 'new-test.png', h: 'Tests start with the paper', p: 'New test asks for the question paper and mark scheme first, and Claude reads every question and its marks.', li: ['Confirm the questions before you scan', 'No paper? MarkDock learns them from the scripts', 'Or type the questions yourself'], alt: 'The New test window on the question paper step' },
