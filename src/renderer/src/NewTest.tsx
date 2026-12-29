@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, FileText, Info, RefreshCw, Table2, Upload, X } from 'lucide-react'
+import { resumeClock } from '@shared/limits'
 import type { GradeBoundary, StoredFile, Test, TestStructure } from '@shared/types'
 import { cleanError, uid, useApp } from './state'
-import { Boundaries, clock, Field, IconBtn, Modal, plural, Spinner, Thumb, today } from './components'
+import { Boundaries, Field, IconBtn, Modal, plural, Spinner, Thumb, today } from './components'
 import { QuestionsTable } from './QuestionsTable'
 import { droppedFiles, paperPage, PAPER_NAME, readPapers, removePaper, storePaper, toStructure, type InFile, type PaperKind } from './lib/papers'
 
@@ -18,16 +19,18 @@ type Read = { state: 'idle' } | { state: 'reading' } | { state: 'failed'; error:
  */
 export function NewTest(): React.JSX.Element {
   const { newTest, openNewTest, classes, library, settings, updateLibrary, go, queue, toast, setPaperReading } = useApp()
-  const [id] = useState(uid)
-  const [step, setStep] = useState(0)
+  const sample = newTest?.sample
+  const [id] = useState(() => sample?.id ?? uid())
+  const [step, setStep] = useState(sample?.step ?? 0)
   const [classId, setClassId] = useState(newTest?.classId && classes.some((c) => c.id === newTest.classId) ? newTest.classId : classes[0]?.id ?? '')
-  const [name, setName] = useState('')
-  const [date, setDate] = useState(today())
+  const [name, setName] = useState(sample?.name ?? '')
+  const [date, setDate] = useState(sample?.date ?? today())
   const [paperCode, setPaperCode] = useState('')
-  const [papers, setPapers] = useState<Record<PaperKind, Paper>>({ questionPaper: null, markScheme: null })
+  const [papers, setPapers] = useState<Record<PaperKind, Paper>>(sample?.papers ?? { questionPaper: null, markScheme: null, insert: null })
   const [adding, setAdding] = useState<PaperKind | null>(null)
-  const [read, setRead] = useState<Read>({ state: 'idle' })
-  const [draft, setDraft] = useState<TestStructure>(EMPTY)
+  const [read, setRead] = useState<Read>({ state: sample ? 'review' : 'idle' })
+  const [draft, setDraft] = useState<TestStructure>(sample?.draft ?? EMPTY)
+  const [needsInsert, setNeedsInsert] = useState<string[]>([])
   const [boundaries, setBoundaries] = useState<GradeBoundary[]>(settings?.gradeBoundaries ?? [])
   const [over, setOver] = useState(false)
   const created = useRef(false)
@@ -46,7 +49,7 @@ export function NewTest(): React.JSX.Element {
     try {
       const s = await storePaper(id, kind, files, stored(kind))
       setPapers((p) => ({ ...p, [kind]: s }))
-      setRead({ state: 'idle' })
+      if (kind !== 'insert') setRead({ state: 'idle' }) // the questions come from the other two
     } catch (e) { toast(cleanError(e), 'crit') } finally { setAdding(null) }
   }
   const pick = async (kind: PaperKind): Promise<void> => addFiles(kind, await window.markdock.pickFiles('papers'))
@@ -54,10 +57,10 @@ export function NewTest(): React.JSX.Element {
     const s = stored(kind)
     if (s) await removePaper(id, kind, s)
     setPapers((p) => ({ ...p, [kind]: null }))
-    setRead({ state: 'idle' })
+    if (kind !== 'insert') setRead({ state: 'idle' })
   }
 
-  const qp = stored('questionPaper'), ms = stored('markScheme')
+  const qp = stored('questionPaper'), ms = stored('markScheme'), ins = stored('insert')
   const anyPaper = !!qp || !!ms
 
   // Step 4 starts reading as soon as it opens.
@@ -76,10 +79,11 @@ export function NewTest(): React.JSX.Element {
       const s = toStructure(r.data)
       if (created.current) {
         // She pressed Confirm later: the questions go to the test, waiting for her to confirm.
-        await updateLibrary((l) => ({ ...l, tests: l.tests.map((t) => (t.id === id ? { ...t, structure: t.structure.questions.length ? t.structure : s, paperCode: t.paperCode ?? r.data.paperCode ?? undefined } : t)) }))
+        await updateLibrary((l) => ({ ...l, tests: l.tests.map((t) => (t.id === id ? { ...t, structure: t.structure.questions.length ? t.structure : s, needsInsert: r.data.needsInsert, paperCode: t.paperCode ?? r.data.paperCode ?? undefined } : t)) }))
         toast(`Read the question paper: ${plural(s.questions.length, 'question')}`, 'ok', { sub: 'Check them on the Paper tab, then confirm.' })
       } else {
         setDraft(s)
+        setNeedsInsert(r.data.needsInsert ?? [])
         if (!paperCode && r.data.paperCode) setPaperCode(r.data.paperCode)
         setRead({ state: 'review' })
       }
@@ -95,6 +99,7 @@ export function NewTest(): React.JSX.Element {
       id, classId, name: name.trim(), date: date || undefined, paperCode: paperCode.trim() || undefined,
       questionPaper: qp ? { file: qp.file, pages: qp.pages, addedAt: qp.addedAt } : undefined,
       markScheme: ms ? { file: ms.file, pages: ms.pages, addedAt: ms.addedAt } : undefined,
+      insert: ins ? { file: ins.file, pages: ins.pages, addedAt: ins.addedAt } : undefined, needsInsert,
       structure, createdAt: Date.now(),
       gradeBoundaries: JSON.stringify(boundaries) === JSON.stringify(settings?.gradeBoundaries) ? undefined : boundaries
     }
@@ -102,7 +107,7 @@ export function NewTest(): React.JSX.Element {
     await updateLibrary((l) => ({ ...l, tests: [...l.tests, t] }))
     openNewTest(null)
     go({ kind: 'test', id, tab: 'scan' })
-    toast(`${t.name} created`, 'ok', { sub: later && read.state === 'reading' ? 'Claude carries on reading the question paper.' : 'Scan the marked scripts next.' })
+    toast(`${t.name} created`, 'ok', { sub: later && read.state === 'reading' ? 'Claude carries on reading the question paper.' : 'Scan the scripts next.' })
   }
 
   const detailsOk = !!classId && !!name.trim() && !library.tests.some((t) => t.classId === classId && t.name.toLowerCase() === name.trim().toLowerCase())
@@ -119,8 +124,8 @@ export function NewTest(): React.JSX.Element {
       return (
         <>
           <div className="note"><Info size={15} /><div><b>No {label.toLowerCase()}.</b> {kind === 'markScheme'
-            ? qp ? 'MarkDock will take the maximum marks from the question paper. You can add the mark scheme later on the Paper tab.' : 'You can add it later on the Paper tab.'
-            : 'MarkDock learns the questions from the scripts. You can add the paper later on the Paper tab.'}</div></div>
+            ? 'Claude can read marks you have written, but it can’t mark scripts without the mark scheme. You can add it later on the Paper tab.'
+            : 'MarkDock learns the questions from the marks you have written. To have Claude mark scripts, add the paper later on the Paper tab.'}</div></div>
           <div><button type="button" className="btn" onClick={() => setPapers((x) => ({ ...x, [kind]: null }))}><Upload size={15} />Add it after all</button></div>
         </>
       )
@@ -143,7 +148,7 @@ export function NewTest(): React.JSX.Element {
     }
     return (
       <>
-        <p>{kind === 'questionPaper' ? 'MarkDock reads every question, its parts and their marks from it.' : 'MarkDock reads the maximum marks for each part from it.'}</p>
+        <p>{kind === 'questionPaper' ? 'MarkDock reads every question, its parts and their marks from it.' : 'Claude marks from it, and only from it. MarkDock also reads the maximum marks for each part.'}</p>
         <div className={`drop ${over ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); void droppedFiles(e.dataTransfer.files).then((f) => addFiles(kind, f)) }}>
           {adding === kind ? <><Spinner size={20} /><b>Adding the pages…</b></> : <>
@@ -155,6 +160,16 @@ export function NewTest(): React.JSX.Element {
       </>
     )
   }
+
+  /** The reading texts that come with some papers. Never in the way: most papers have none. */
+  const insertRow = (
+    <div className="files">
+      <div className="frow"><FileText size={15} /><div className="grow"><b>Insert <span className="faint" style={{ fontWeight: 400 }}>(optional)</span></b><small>{ins ? `${ins.name} · ${plural(ins.pages, 'page')}` : 'The reading texts, if this paper has them in a separate booklet'}</small></div>
+        <button type="button" className="btn" disabled={!!adding} onClick={() => void pick('insert')}>{adding === 'insert' ? <Spinner /> : ins ? null : <Upload size={15} />}{ins ? 'Replace' : 'Add'}</button>
+        {ins && <IconBtn icon={<X size={15} />} tip="Remove" left onClick={() => void remove('insert')} />}
+      </div>
+    </div>
+  )
 
   const boundariesField = (
     <div className="field"><span className="lbl">Grade boundaries for this test {JSON.stringify(boundaries) === JSON.stringify(settings?.gradeBoundaries) && <span className="faint">· from Settings</span>}</span><Boundaries value={boundaries} onChange={setBoundaries} /></div>
@@ -173,7 +188,8 @@ export function NewTest(): React.JSX.Element {
       <Field label={<>Paper code <span className="faint">(optional)</span></>} style={{ width: 200 }}><input className="inp mono" placeholder="e.g. 0500/12" value={paperCode} onChange={(e) => setPaperCode(e.target.value)} /></Field>
     </>
   } else if (step === 1 || step === 2) {
-    body = <><h3>{STEPS[step]}</h3>{paperStep(step === 1 ? 'questionPaper' : 'markScheme')}</>
+    body = <><h3>{STEPS[step]}</h3>{paperStep(step === 1 ? 'questionPaper' : 'markScheme')}
+      {step === 1 && qp && insertRow}</>
   } else if (!anyPaper) {
     body = <>
       <h3>Questions and marks</h3>
@@ -184,7 +200,7 @@ export function NewTest(): React.JSX.Element {
     body = <>
       <h3>Questions and marks</h3>
       {paused
-        ? <><div className="note a"><AlertTriangle size={15} /><div><b>Claude has paused:</b> {Number.isFinite(queue.pausedUntil) ? `the Claude usage limit is reached. It finishes reading the paper by itself at ${clock(queue.pausedUntil!)}.` : 'Claude is signed out. Sign in, then press Resume.'}</div></div>
+        ? <><div className="note a"><AlertTriangle size={15} /><div><b>Claude has paused:</b> {Number.isFinite(queue.pausedUntil) ? `the Claude usage limit is reached. It finishes reading the paper by itself at ${resumeClock(queue.pausedUntil!)}.` : 'Claude is signed out. Sign in, then press Resume.'}</div></div>
           <p className="hint">Press Confirm later to create the test now. The Paper tab shows Confirm until you check the questions.</p></>
         : <div className="wait"><div className="row"><Spinner />Claude is reading the question paper…</div><div className="prog run"><i /></div><p className="hint">Usually about a minute. You can confirm later and start scanning now: the Paper tab will remind you.</p></div>}
     </>
@@ -198,6 +214,7 @@ export function NewTest(): React.JSX.Element {
     body = <>
       <h3>Questions and marks</h3>
       <p>{read.state === 'review' ? 'Check what Claude read. Change anything that’s wrong.' : 'Type each question, its parts and their marks.'}</p>
+      {read.state === 'review' && needsInsert.length > 0 && !ins && <><div className="note a"><AlertTriangle size={15} /><div><b>{needsInsert.map((q) => `Q${q}`).join(', ')} {needsInsert.length === 1 ? 'uses' : 'use'} reading texts from the insert.</b> Add it so Claude can check what students took from them. Without it, reading marks are less reliable.</div></div>{insertRow}</>}
       <QuestionsTable value={draft} onChange={setDraft} />
       {boundariesField}
     </>

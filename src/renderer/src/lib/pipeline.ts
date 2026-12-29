@@ -2,10 +2,13 @@ import { bestStack, duplexCandidates } from '@shared/order'
 import { matchStudent } from '@shared/names'
 import { filingProblem } from '@shared/filing'
 import { applyAnswer, growStructure, learningNotes } from '@shared/reading'
+import { landed } from '@shared/checking'
+import { missingForMarking, unmarkedMessage } from '@shared/correcting'
 import type { ClassRoom, Learning, Script, ScriptPage, Test, TestStructure } from '@shared/types'
 import type { ClaudeResult, PageInfo } from '@shared/ai'
 
 export { applyAnswer, growStructure, learningNotes, normKey } from '@shared/reading'
+import { correctScript, readyToMark } from './correct'
 import { loadPdf } from './document'
 import { decode, redInkShare, resized, rotate, toScanImage, type ScanImage } from './imaging'
 
@@ -13,11 +16,22 @@ import { decode, redInkShare, resized, rotate, toScanImage, type ScanImage } fro
  * From a scanned batch to marks: works out blank pages and red ink locally,
  * asks Claude to sort the pages into students (and spot upside-down pages
  * and printed page numbers), pairs the two passes of a double-sided scan,
- * then has Claude read each student's marks and remarks.
+ * files every student's pages, then has Claude read the marks and remarks on
+ * each script, or mark it when nobody has.
  */
 
 export interface RawPage { jpeg: Uint8Array; pass: 1 | 2 }
 export interface Progress { stage: string; done: number; total: number; message: string }
+
+/** Past sorting: Claude is on the scripts, one student at a time. */
+export const onScripts = (p?: Progress): p is Progress => !!p && ['Reading marks', 'Marking scripts', 'Reading the mark scheme'].includes(p.stage)
+
+/** What the pile is at, in one line. */
+export const stageText = (p?: Progress): string => !p ? 'Looking at the pages'
+  : p.stage === 'Reading the mark scheme' ? 'Reading the mark scheme · once per test, about a minute'
+  : p.stage === 'Marking scripts' ? `Marking · student ${Math.min(p.done + 1, p.total)} of ${p.total}`
+  : p.stage === 'Reading marks' ? `Reading marks · student ${Math.min(p.done + 1, p.total)} of ${p.total}`
+  : p.stage === 'Sorting pages into students' ? 'Sorting the pages into students' : 'Looking at the pages'
 
 const STORE_WIDTH = 1400 // pages kept in the library (about 170 dpi on A4)
 const SEND_WIDTH = 1100 // pages sent to Claude to read marks (about 2,200 tokens each)
@@ -90,8 +104,11 @@ export interface BatchDeps {
   learning: Learning
   updateScripts: (testId: string, fn: (s: Script[]) => Script[]) => Promise<Script[]>
   saveStructure: (s: TestStructure) => Promise<void>
+  patchTest: (patch: Partial<Test>) => Promise<void>
   /** Moves each new script's PDF to Scripts\<Year>\<Class>\<Test>\<Student>.pdf. */
   placePdfs: () => Promise<void>
+  /** Writes the corrected copy of a script Claude marked. */
+  corrected: (scriptId: string) => Promise<void>
   onProgress: (p: Progress) => void
 }
 
@@ -104,57 +121,88 @@ export async function processBatch(raw: RawPage[], d: BatchDeps, batchId: string
   for (const p of pages) if (p.info?.upsideDown) p.img = await rotate(p.img, 2)
   const groups = split(arrange(pages))
 
-  let structure = d.test.structure
-  let toCheck = 0
-  const notes = learningNotes(d.learning)
-  for (let g = 0; g < groups.length; g++) {
-    const group = groups[g]
+  // File every student's pages first. Reading or marking a pile takes a while; if MarkDock is closed meanwhile, no page is lost.
+  const filed: { script: Script; group: Prepared[] }[] = []
+  for (const group of groups) {
     const id = crypto.randomUUID()
-    d.onProgress({ stage: 'Reading marks', done: g, total: groups.length, message: `Student ${g + 1} of ${groups.length}` })
     const stored: ScriptPage[] = []
     for (let i = 0; i < group.length; i++) {
       const r = await resized(group[i].img.jpeg, STORE_WIDTH, 0.8)
       const file = `pages/${id}-${String(i + 1).padStart(2, '0')}.jpg`
       await window.markdock.writeFile(d.test.id, file, r.data)
-      stored.push({ file, width: r.width, height: r.height, blank: group[i].blank, redInk: group[i].red })
+      stored.push({ file, width: r.width, height: r.height, blank: group[i].blank, redInk: group[i].red, written: group[i].info?.handwriting })
     }
-    let script: Script = {
-      id, testId: d.test.id, batchId, studentId: null, readName: group[0].info?.studentName ?? null, nameConfidence: 'low',
-      pages: stored, marks: {}, remarks: {}, overallRemark: '', status: 'reading', issues: [], createdAt: Date.now()
+    const readName = group.find((p) => p.info?.studentName)?.info?.studentName ?? null
+    const m = matchStudent(readName, d.cls.students)
+    const script: Script = {
+      id, testId: d.test.id, batchId, studentId: null, readName, nameConfidence: 'low',
+      pages: stored, marks: {}, remarks: {}, overallRemark: '', status: 'queued', issues: [], createdAt: Date.now(), pdf: `scripts/${id}.pdf`
     }
+    const filing = filingProblem(group.map((p) => ({ kind: p.info?.kind ?? 'answer', printedPage: p.info?.printedPage ?? null, blank: p.blank, studentName: p.info?.studentName ?? null })))
+    // Not sure whose pages these are: she says first, then each student is read (saves her Claude plan too).
+    if (filing) Object.assign(script, { status: 'check', issues: [{ kind: 'filing', message: filing.message, page: filing.page }] })
+    else if (m.sure) script.studentId = m.student!.id
+    await window.markdock.buildPdf(d.test.id, script.pdf!, stored, 170)
+    filed.push({ script, group })
     await d.updateScripts(d.test.id, (s) => [...s, script])
+  }
+  await d.placePdfs()
 
+  let structure = d.test.structure
+  let toCheck = 0
+  const notes = learningNotes(d.learning)
+  // Worked out once, when the first unmarked script turns up. If it fails, no other script in the pile tries again.
+  let ready: ReturnType<typeof readyToMark> | null = null
+  const mark = async (sc: Script, n: number): Promise<Script> => {
+    // The papers may have been added since the pile was scanned.
+    const now = (await window.markdock.library()).tests.find((t) => t.id === d.test.id) ?? d.test
+    if (missingForMarking(now).length) return { ...sc, status: 'check', issues: [{ kind: 'unmarked', message: unmarkedMessage(now) }] }
+    try {
+      if (!ready) d.onProgress({ stage: 'Reading the mark scheme', done: n, total: groups.length, message: '' })
+      ready ??= readyToMark(d.test.id, d.patchTest)
+      const { test, guide } = await ready
+      structure = test.structure
+      d.onProgress({ stage: 'Marking scripts', done: n, total: groups.length, message: `Student ${n + 1} of ${groups.length}` })
+      return await correctScript(sc, test, d.cls, guide)
+    } catch (e) {
+      return { ...sc, status: 'error', issues: [{ kind: 'unmarked', message: `${e instanceof Error ? e.message : String(e)}` }] }
+    }
+  }
+
+  for (let g = 0; g < filed.length; g++) {
+    const { group } = filed[g]
+    let { script } = filed[g]
+    const id = script.id, stored = script.pages
+    if (script.status === 'check') { toCheck++; continue }
     const sendIdx = stored.map((p, i) => i).filter((i) => !stored[i].blank && (i === 0 || stored[i].redInk >= RED_MIN)).slice(0, MAX_SEND)
     const marked = sendIdx.some((i) => stored[i].redInk >= RED_MIN)
-    const filing = filingProblem(group.map((p) => ({ kind: p.info?.kind ?? 'answer', printedPage: p.info?.printedPage ?? null, blank: p.blank, studentName: p.info?.studentName ?? null })))
-    if (filing) {
-      // Not sure whose pages these are: she says first, then each student is read (saves her Claude plan too).
-      const named = group.find((p) => p.info?.studentName)?.info?.studentName ?? null
-      script = { ...script, readName: named, status: 'check', issues: [{ kind: 'filing', message: filing.message, page: filing.page }] }
-    } else if (!marked) {
-      const m = matchStudent(script.readName, d.cls.students)
-      script = { ...script, studentId: m.sure ? m.student!.id : null, status: 'check', issues: [{ kind: 'unmarked', message: 'No marking found on this script. It may not be marked yet.' }] }
-    } else {
+    if (marked) d.onProgress({ stage: 'Reading marks', done: g, total: groups.length, message: `Student ${g + 1} of ${groups.length}` })
+    const list = await d.updateScripts(d.test.id, (s) => s.map((x) => (x.id === id ? { ...x, status: 'reading' } : x)))
+    if (!list.some((x) => x.id === id)) continue // she deleted it while it waited
+    if (!marked) script = await mark(script, g)
+    else {
       const images = await Promise.all(sendIdx.map(async (i, k) => {
         const r = await resized(group[i].img.jpeg, SEND_WIDTH, 0.82)
         return { name: `page-${String(k + 1).padStart(2, '0')}.jpg`, data: r.data, width: r.width, height: r.height }
       }))
       const res = await window.markdock.readScript(images.map(({ name, data }) => ({ name, data })), images.map(({ width, height }) => ({ width, height })), structure, notes, { total: stored.length, sent: sendIdx.map((i) => i + 1) })
-      if (res.ok) {
-        const grown = growStructure(structure, res.data)
-        if (grown !== structure) { structure = grown; await d.saveStructure(structure) }
-        script = applyAnswer(script, res.data, sendIdx, STORE_WIDTH / SEND_WIDTH, structure, d.cls)
-      } else {
+      if (!res.ok) {
         // One student failing doesn't stop the batch: the pages are kept, and Read again retries.
         script = { ...script, status: 'error', issues: [{ kind: 'other', message: `Claude couldn't read this script: ${res.message} Press Read again on the Scripts tab.` }] }
+      } else if (!res.data.marks.length && !res.data.remarks.length) {
+        // Red on the page, but no marks or comments: the student's own red pen, or a stain. Nobody has marked it.
+        script = await mark(script, g)
+      } else {
+        const grown = growStructure(structure, res.data)
+        if (grown !== structure) { structure = grown; await d.saveStructure(structure) }
+        script = applyAnswer(script, res.data, sendIdx, sendIdx.map((i, k) => stored[i].width / images[k].width), structure, d.cls)
       }
     }
-    script.pdf = `scripts/${id}.pdf`
-    await window.markdock.buildPdf(d.test.id, script.pdf, stored, 170)
     if (script.status !== 'ok') toCheck++
     const done = script
-    await d.updateScripts(d.test.id, (s) => s.map((x) => (x.id === id ? done : x)))
+    await d.updateScripts(d.test.id, (s) => s.map((x) => (x.id === id ? landed(x, filed[g].script, done, structure, d.cls) : x)))
     await d.placePdfs()
+    if (script.byClaude) await d.corrected(id)
   }
   d.onProgress({ stage: 'Done', done: groups.length, total: groups.length, message: `${groups.length} student${groups.length === 1 ? '' : 's'} read` })
   return { students: groups.length, toCheck }

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { EsclScanRequest } from '@shared/escl'
-import type { TestStructure } from '@shared/types'
+import type { Test, TestStructure } from '@shared/types'
 import { cleanError, useApp } from './state'
 import { pdfToJpegs, processBatch, type Progress, type RawPage } from './lib/pipeline'
 import { plural } from './components'
@@ -21,7 +21,7 @@ export interface RunBatch {
   progress?: Progress; result?: { students: number; toCheck: number }; error?: string
 }
 
-interface ScanCtx {
+export interface ScanState {
   /** The test the feeder is scanning into, while a scan is under way. */
   scanTestId: string | null
   phase: Phase
@@ -39,10 +39,10 @@ interface ScanCtx {
   activity: string | null
 }
 
-const Ctx = createContext<ScanCtx | null>(null)
+export const ScanCtx = createContext<ScanState | null>(null)
 
 export function ScanProvider({ children }: { children: ReactNode }): React.JSX.Element {
-  const { library, learning, updateLibrary, updateScripts, syncPdfs, toast, scripts } = useApp()
+  const { library, learning, updateLibrary, updateScripts, syncPdfs, writeCorrected, toast, scripts } = useApp()
   const learnRef = useRef(learning); learnRef.current = learning
   const scriptsRef = useRef(scripts); scriptsRef.current = scripts
 
@@ -57,7 +57,7 @@ export function ScanProvider({ children }: { children: ReactNode }): React.JSX.E
   const recount = (): void => setCounts({ front: frontRef.current.length, back: backRef.current.length })
   const pass = useRef<1 | 2>(1)
   const [batches, setBatches] = useState<RunBatch[]>([])
-  const [opening, setOpening] = useState<ScanCtx['opening']>(null)
+  const [opening, setOpening] = useState<ScanState['opening']>(null)
   const chain = useRef<Promise<void>>(Promise.resolve())
 
   // Pages stream in while the feeder runs.
@@ -77,16 +77,17 @@ export function ScanProvider({ children }: { children: ReactNode }): React.JSX.E
         const before = (scriptsRef.current[b.testId] ?? []).filter((s) => s.batchId === b.id)
         if (before.length) {
           await updateScripts(b.testId, (all) => all.filter((s) => s.batchId !== b.id))
-          await window.markdock.removeFiles(b.testId, before.flatMap((s) => [...s.pages.map((p) => p.file), ...(s.pdf ? [s.pdf] : [])]))
+          await window.markdock.removeFiles(b.testId, before.flatMap((s) => [...s.pages.map((p) => p.file), ...(s.pdf ? [s.pdf] : []), ...(s.correctedPdf ? [s.correctedPdf] : [])]))
         }
         // Fresh copies: an earlier pile may have filled in the questions.
         const lib = await window.markdock.library()
         const t = lib.tests.find((x) => x.id === b.testId), c = lib.classes.find((x) => x.id === t?.classId)
         if (!t || !c) throw new Error('This test is no longer in the library.')
-        const saveStructure = async (s: TestStructure): Promise<void> => { await updateLibrary((l) => ({ ...l, tests: l.tests.map((x) => (x.id === t.id ? { ...x, structure: s } : x)) })) }
+        const patchTest = async (patch: Partial<Test>): Promise<void> => { await updateLibrary((l) => ({ ...l, tests: l.tests.map((x) => (x.id === t.id ? { ...x, ...patch } : x)) })) }
+        const saveStructure = (s: TestStructure): Promise<void> => patchTest({ structure: s })
         const result = await processBatch(b.raw, {
-          test: t, cls: c, learning: learnRef.current, updateScripts, saveStructure,
-          placePdfs: () => syncPdfs(t.id), onProgress: (p) => set({ progress: p })
+          test: t, cls: c, learning: learnRef.current, updateScripts, saveStructure, patchTest,
+          placePdfs: () => syncPdfs(t.id), corrected: async (id) => { await writeCorrected(t.id, id) }, onProgress: (p) => set({ progress: p })
         }, b.id, !before.length && !b.error)
         set({ state: 'done', result })
         toast(`${plural(result.students, 'student')} filed${result.toCheck ? ` · ${result.toCheck} to check` : ' · all done'}`, 'ok')
@@ -94,7 +95,7 @@ export function ScanProvider({ children }: { children: ReactNode }): React.JSX.E
         set({ state: 'failed', error: cleanError(e) })
       }
     })
-  }, [updateScripts, updateLibrary, syncPdfs, toast])
+  }, [updateScripts, updateLibrary, syncPdfs, writeCorrected, toast])
 
   const enqueue = (testId: string, raw: RawPage[]): void => {
     const b: RunBatch = { id: crypto.randomUUID(), testId, raw, pages: raw.length, at: Date.now(), state: 'waiting' }
@@ -159,18 +160,20 @@ export function ScanProvider({ children }: { children: ReactNode }): React.JSX.E
     const where = c ? ` · ${c.name}` : ''
     activity = !p || p.stage === 'Looking at the pages' ? `Looking at the pages${where}`
       : p.stage === 'Sorting pages into students' ? `Sorting pages${where}`
+      : p.stage === 'Reading the mark scheme' ? `Reading the mark scheme${where}`
+      : p.stage === 'Marking scripts' ? `Marking ${Math.min(p.done + 1, p.total)} of ${p.total}${where}`
       : p.stage === 'Reading marks' ? `Reading ${Math.min(p.done + 1, p.total)} of ${p.total}${where}` : null
   }
 
   return (
-    <Ctx.Provider value={{ scanTestId, phase, scanning, waiting, counts, runPass: (t, n) => runPass(t, n), stop: () => void window.markdock.cancelScan(), finish, importPdf, opening, batches, retry, activity }}>
+    <ScanCtx.Provider value={{ scanTestId, phase, scanning, waiting, counts, runPass: (t, n) => runPass(t, n), stop: () => void window.markdock.cancelScan(), finish, importPdf, opening, batches, retry, activity }}>
       {children}
-    </Ctx.Provider>
+    </ScanCtx.Provider>
   )
 }
 
-export function useScan(): ScanCtx {
-  const c = useContext(Ctx)
+export function useScan(): ScanState {
+  const c = useContext(ScanCtx)
   if (!c) throw new Error('useScan outside provider')
   return c
 }

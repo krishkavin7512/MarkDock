@@ -60,7 +60,7 @@ export function ClassPage({ classId, tab: initialTab }: { classId: string; tab?:
         <div className="pane">
           {!tests.length ? (
             <Empty icon={<FileText size={28} />} title="No tests yet" action={<button type="button" className="btn pri" onClick={() => openNewTest({ classId: cls.id })}><Plus size={15} />New test</button>}>
-              Create a test with its question paper and mark scheme, then scan the marked scripts.
+              Create a test with its question paper and mark scheme, then scan the scripts.
             </Empty>
           ) : (
             <table className="t">

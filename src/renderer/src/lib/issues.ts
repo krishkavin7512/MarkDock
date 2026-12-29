@@ -16,15 +16,16 @@ export function markLabel(key: string, test: Test): string {
 /** The one-line reason a script is in Check, as the lists show it. */
 export function reason(sc: Script, test: Test): string {
   const i = openIssues(sc)[0]
-  if (sc.status === 'error') return 'Claude couldn’t read this script'
+  if (sc.status === 'error') return i?.kind === 'unmarked' ? 'Claude couldn’t mark this script' : 'Claude couldn’t read this script'
   if (!i) return 'To check'
   switch (i.kind) {
     case 'filing': return 'Whose pages are these?'
     case 'name': return sc.readName ? 'Name not found in the class list' : 'No name on the script'
     case 'sum': return i.question ? `${markLabel(i.question, test)} doesn’t add up` : 'The total doesn’t add up'
-    case 'unreadable': return `${markLabel(i.question ?? '', test)} is hard to read`
-    case 'unmarked': return 'No marking found'
-    case 'limit': return 'Waiting for Claude'
+    case 'unreadable': return sc.marks[i.question ?? '']?.source === 'claude' ? `Claude isn’t sure of ${markLabel(i.question ?? '', test)}` : `${markLabel(i.question ?? '', test)} is hard to read`
+    case 'unmarked': return 'Not marked yet'
+    case 'limit': return 'Claude hasn’t done this one yet'
+    case 'review': return 'Marked by Claude'
     default: return `Claude’s note: ${i.message.replace(/^Claude couldn.t read this script: /, '')}`
   }
 }

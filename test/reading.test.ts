@@ -44,7 +44,7 @@ describe('normKey', () => {
 
 describe('applyAnswer', () => {
   it('maps marks, scales boxes to the stored page and points at the right page', () => {
-    const s = applyAnswer(blank(), answer(), [0, 3], 2, structure, cls)
+    const s = applyAnswer(blank(), answer(), [0, 3], [2, 2], structure, cls)
     expect(s.marks['1a']).toMatchObject({ value: 1, page: 0, box: { x: 200, y: 400, w: 60, h: 60 } })
     expect(s.marks['2'].page).toBe(3)
     expect(s.studentId).toBe('s1')
@@ -54,18 +54,18 @@ describe('applyAnswer', () => {
   })
   it('flags an addition that does not add up and an unsure name', () => {
     const a = answer({ studentName: 'Rak', marks: [...answer().marks.filter((m) => m.key !== 'total'), { key: 'total', value: 9, max: 10, page: 2, box: null, confidence: 'high', note: null }] })
-    const s = applyAnswer(blank(), a, [0, 1], 1, structure, cls)
+    const s = applyAnswer(blank(), a, [0, 1], [1, 1], structure, cls)
     expect(s.status).toBe('check')
     expect(s.issues.map((i) => i.kind)).toEqual(expect.arrayContaining(['name', 'sum']))
   })
   it('keeps marks she typed herself when the script is read again', () => {
     const before = { ...blank(), studentId: 's2', marks: { '2': { value: 6, confidence: 'high' as const, source: 'teacher' as const } } }
-    const s = applyAnswer(before, answer({ studentName: null }), [0, 1], 1, structure, cls)
+    const s = applyAnswer(before, answer({ studentName: null }), [0, 1], [1, 1], structure, cls)
     expect(s.marks['2'].value).toBe(6)
     expect(s.studentId).toBe('s2')
   })
   it('matches a name she taught it', () => {
-    expect(applyAnswer(blank(), answer({ studentName: 'Ani R' }), [0], 1, structure, cls).studentId).toBe('s3')
+    expect(applyAnswer(blank(), answer({ studentName: 'Ani R' }), [0], [1], structure, cls).studentId).toBe('s3')
   })
 })
 

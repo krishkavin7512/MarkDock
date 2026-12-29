@@ -9,9 +9,12 @@ const api = {
 
   claudeStatus: (checkSignIn: boolean) => invoke('claude:status', checkSignIn),
   claudeSignIn: () => invoke('claude:signin'),
+  claudeInstall: () => invoke('claude:install'),
   readStructure: (qp: unknown, ms: unknown) => invoke('claude:structure', qp, ms),
   classifyPages: (thumbs: unknown) => invoke('claude:classify', thumbs),
   readScript: (images: unknown, sizes: unknown, structure: unknown, notes: unknown, pages?: unknown) => invoke('claude:script', images, sizes, structure, notes, pages),
+  makeGuide: (qp: unknown, ms: unknown, insert: unknown, structure: unknown) => invoke('claude:guide', qp, ms, insert, structure),
+  correctScript: (images: unknown, sizes: unknown, structure: unknown, guide: unknown, pages: unknown) => invoke('claude:correct', images, sizes, structure, guide, pages),
   readRoster: (images: unknown) => invoke('claude:roster', images),
   queueState: () => invoke('queue:state'),
   resumeQueue: () => invoke('queue:resume'),
@@ -28,12 +31,13 @@ const api = {
   removeFiles: (testId: string, names: string[]) => invoke('files:remove', testId, names),
   openFile: (testId: string, name: string) => invoke('files:open', testId, name),
   showFile: (testId: string, name: string) => invoke('files:show', testId, name),
-  placePdfs: (testId: string, items: unknown) => invoke('pdf:place', testId, items),
+  placePdfs: (testId: string, items: unknown, sub?: string) => invoke('pdf:place', testId, items, sub),
   deleteTest: (testId: string) => invoke('test:delete', testId),
   pickFiles: (kind: string) => invoke('pick:files', kind),
   pickFolder: (current?: string) => invoke('pick:folder', current),
 
   buildPdf: (testId: string, outName: string, pages: unknown, dpi: number) => invoke('pdf:build', testId, outName, pages, dpi),
+  buildCorrected: (testId: string, outName: string, script: unknown, student: string) => invoke('pdf:corrected', testId, outName, script, student),
   orientation: (jpeg: Uint8Array) => invoke('ocr:orientation', jpeg),
   ocrText: (jpeg: Uint8Array, dpi: number) => invoke('ocr:text', jpeg, dpi),
 

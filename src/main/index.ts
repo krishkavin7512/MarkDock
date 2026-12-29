@@ -2,14 +2,18 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell, 
 import { promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import type { EsclScanRequest } from '@shared/escl'
-import type { Learning, Library, QueueState, Script, Settings, TestStructure } from '@shared/types'
-import { claudeStatus, findClaude, openSignIn, runClaude, type ClaudeJob, type ClaudeResult, type JobImage } from './claude'
+import type { Learning, Library, MarkingGuide, QueueState, Script, Settings, TestStructure } from '@shared/types'
+import { claudeStatus, findClaude, openSignIn, runClaude, stopClaude, tidyJobs, type ClaudeJob, type ClaudeResult, type JobImage } from './claude'
+import { correctJob, guideJob, markModel } from './correct'
 import { classifyJob, rosterJob, scriptJob, structureJob } from './jobs'
 import {
-  backupNow, deleteTestFiles, findCloudFolders, getLearning, getLibrary, getScripts, getSettings, lastBackupAt, onBackupDone, placePdfs,
+  backupNow, deleteTestFiles, documents, findCloudFolders, getLearning, getLibrary, getScripts, getSettings, lastBackupAt, onBackupDone, placePdfs,
   readTestFile, removeTestFiles, saveLearning, saveLibrary, saveScripts, saveSettings, testFilePath, writeTestFile
 } from './store'
 import { exportTest } from './excel'
+import { installLine, openWindow } from './terminal'
+import { resumeClock } from '@shared/limits'
+import { buildCorrected } from './services/corrected'
 import { buildPdf, detectOrientation, recognizeText } from './services/pdf'
 import { getScannerStatus, scan } from './scanner/escl-client'
 import { discoverPrinters } from './scanner/discovery'
@@ -57,9 +61,11 @@ const pushQueue = (): void => send('queue', queueState())
 
 function waitUntilResumed(): Promise<void> {
   return new Promise((resolve) => {
-    const done = (): void => { queue.pausedUntil = null; queue.pauseReason = null; queue.resume = null; pushQueue(); resolve() }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // The timer goes too: left running after Try now, it would clear a later pause.
+    const done = (): void => { clearTimeout(timer); queue.pausedUntil = null; queue.pauseReason = null; queue.resume = null; pushQueue(); resolve() }
     queue.resume = done
-    if (queue.pausedUntil && Number.isFinite(queue.pausedUntil)) setTimeout(done, Math.max(1000, queue.pausedUntil - Date.now()))
+    if (queue.pausedUntil && Number.isFinite(queue.pausedUntil)) timer = setTimeout(done, Math.max(1000, queue.pausedUntil - Date.now()))
   })
 }
 
@@ -72,13 +78,13 @@ function enqueue<T>(job: ClaudeJob): Promise<ClaudeResult<T>> {
     try {
       for (;;) {
         const s = getSettings()
-        const result = await runClaude<T>(await findClaude(s.claudePath || undefined), { ...job, model: s.model })
+        const result = await runClaude<T>(await findClaude(s.claudePath || undefined), { model: s.model, ...job })
         if (result.ok || (result.kind !== 'limit' && result.kind !== 'auth')) return result
         queue.pauseReason = result.kind === 'auth' ? 'Claude needs signing in again.' : 'Claude usage limit reached.'
         queue.pausedUntil = result.kind === 'limit' ? (result.resetAt ?? Date.now() + 30 * 60_000) : Infinity
         pushQueue()
         notify(result.kind === 'auth' ? 'MarkDock paused: sign in to Claude' : 'MarkDock paused: Claude usage limit',
-          result.kind === 'auth' ? 'Open MarkDock and press Sign in, then Resume.' : `It carries on by itself at ${new Date(queue.pausedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`)
+          result.kind === 'auth' ? 'Open MarkDock and press Sign in, then Resume.' : `It carries on by itself at ${resumeClock(queue.pausedUntil)}.`)
         await waitUntilResumed()
       }
     } finally {
@@ -108,9 +114,13 @@ handle('settings:set', (_e, patch: Partial<Settings>) => saveSettings(patch))
 
 handle('claude:status', (_e, checkSignIn: boolean) => claudeStatus(getSettings().claudePath || undefined, checkSignIn))
 handle('claude:signin', async () => { const p = await findClaude(getSettings().claudePath || undefined); if (p) openSignIn(p) })
+handle('claude:install', () => openWindow(installLine()))
 handle('claude:structure', (_e, qp: JobImage[], ms: JobImage[]) => enqueue(structureJob(toImages(qp), toImages(ms))))
 handle('claude:classify', (_e, thumbs: JobImage[]) => enqueue(classifyJob(toImages(thumbs))))
 handle('claude:script', (_e, images: JobImage[], sizes: { width: number; height: number }[], structure: TestStructure, notes: string[], pages?: { total: number; sent: number[] }) => enqueue(scriptJob(toImages(images), sizes, structure, notes, pages)))
+handle('claude:guide', (_e, qp: JobImage[], ms: JobImage[], insert: JobImage[], structure: TestStructure) => enqueue(guideJob(toImages(qp), toImages(ms), toImages(insert), structure)))
+handle('claude:correct', (_e, images: JobImage[], sizes: { width: number; height: number }[], structure: TestStructure, guide: MarkingGuide, pages: { total: number; sent: number[] }) =>
+  enqueue({ ...correctJob(toImages(images), sizes, structure, guide, pages), ...markModel(getSettings()) }))
 handle('claude:roster', (_e, images: JobImage[]) => enqueue(rosterJob(toImages(images))))
 handle('queue:state', () => queueState())
 handle('queue:resume', () => { queue.resume?.() })
@@ -126,7 +136,7 @@ handle('files:write', (_e, testId: string, name: string, data: Uint8Array) => wr
 handle('files:read', (_e, testId: string, name: string) => readTestFile(testId, name))
 handle('files:remove', (_e, testId: string, names: string[]) => removeTestFiles(testId, names))
 handle('files:open', (_e, testId: string, name: string) => shell.openPath(testFilePath(testId, name)))
-handle('pdf:place', (_e, testId: string, items: { id: string; from: string; name: string }[]) => placePdfs(testId, items))
+handle('pdf:place', (_e, testId: string, items: { id: string; from: string; name: string }[], sub?: 'Corrected') => placePdfs(testId, items, sub))
 handle('test:delete', (_e, testId: string) => deleteTestFiles(testId))
 handle('files:show', (_e, testId: string, name: string) => shell.showItemInFolder(testFilePath(testId, name)))
 handle('pick:files', async (_e, kind: 'papers' | 'images') => {
@@ -147,6 +157,11 @@ handle('pdf:build', async (_e, testId: string, outName: string, pageFiles: { fil
   const bytes = await buildPdf(pages, { title: outName.replace(/\.pdf$/i, ''), ocr: false, langs: 'eng' })
   return writeTestFile(testId, outName, bytes)
 })
+handle('pdf:corrected', async (_e, testId: string, outName: string, script: Script, student: string) => {
+  const test = getLibrary().tests.find((t) => t.id === testId)
+  if (!test) throw new Error('Test not found')
+  return writeTestFile(testId, outName, await buildCorrected(script, test, student, (f) => readTestFile(testId, f)))
+})
 handle('ocr:orientation', (_e, jpeg: Uint8Array) => detectOrientation(jpeg))
 handle('ocr:text', (_e, jpeg: Uint8Array, dpi: number) => recognizeText(jpeg, dpi, 'eng'))
 
@@ -166,7 +181,7 @@ handle('export:excel', async (_e, testId: string) => {
   const test = lib.tests.find((t) => t.id === testId)
   const cls = lib.classes.find((c) => c.id === test?.classId)
   if (!test || !cls) throw new Error('Test not found')
-  const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), `${cls.name} - ${test.name}.xlsx`.replace(/[\\/:*?"<>|]/g, '-')), filters: [{ name: 'Excel workbook', extensions: ['xlsx'] }] })
+  const r = await dialog.showSaveDialog(win!, { defaultPath: join(documents(), `${cls.name} - ${test.name}.xlsx`.replace(/[\\/:*?"<>|]/g, '-')), filters: [{ name: 'Excel workbook', extensions: ['xlsx'] }] })
   if (r.canceled || !r.filePath) return null
   await exportTest(r.filePath, test, cls, getScripts(testId), getSettings())
   lastExport = r.filePath
@@ -193,4 +208,6 @@ onUpdateState((s) => send('update', s))
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
 app.on('window-all-closed', () => app.quit())
-app.whenReady().then(() => { win = createWindow(); tidyUpdates() })
+// After the windows are gone, so no script is noted as failed: it's still "reading" on disk, and offered again at the next start.
+app.on('will-quit', stopClaude)
+app.whenReady().then(() => { win = createWindow(); tidyUpdates(); void tidyJobs() })

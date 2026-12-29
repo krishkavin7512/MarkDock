@@ -4,10 +4,10 @@ import { jpegSize, pdfToJpegs } from './pipeline'
 import { resized } from './imaging'
 import { forgetPageUrls } from '../components'
 
-/** The question paper and mark scheme of a test: pages kept as JPEGs, plus a PDF to open. */
-export type PaperKind = 'questionPaper' | 'markScheme'
-export const PAPER_NAME: Record<PaperKind, string> = { questionPaper: 'Question paper', markScheme: 'Mark scheme' }
-const PREFIX: Record<PaperKind, string> = { questionPaper: 'qp', markScheme: 'ms' }
+/** The question paper, mark scheme and insert (reading texts) of a test: pages kept as JPEGs, plus a PDF to open. */
+export type PaperKind = 'questionPaper' | 'markScheme' | 'insert'
+export const PAPER_NAME: Record<PaperKind, string> = { questionPaper: 'Question paper', markScheme: 'Mark scheme', insert: 'Insert' }
+const PREFIX: Record<PaperKind, string> = { questionPaper: 'qp', markScheme: 'ms', insert: 'in' }
 
 export const paperPage = (kind: PaperKind, i: number): string => `papers/${PREFIX[kind]}-${String(i + 1).padStart(2, '0')}.jpg`
 
@@ -40,14 +40,16 @@ export async function removePaper(testId: string, kind: PaperKind, old: StoredFi
   forgetPageUrls(testId, `papers/${PREFIX[kind]}-`)
 }
 
+/** A paper's pages as Claude gets them: sharp enough to read print, and no larger. */
+export async function paperImages(testId: string, kind: PaperKind, n: number): Promise<{ name: string; data: Uint8Array }[]> {
+  const out: { name: string; data: Uint8Array }[] = []
+  for (let i = 0; i < n; i++) out.push({ name: paperPage(kind, i).slice(7), data: (await resized(await window.markdock.readFile(testId, paperPage(kind, i)), 1000, 0.8)).data })
+  return out
+}
+
 /** Asks Claude for the questions, parts and maximum marks. */
 export async function readPapers(testId: string, qpPages: number, msPages: number): Promise<ClaudeResult<StructureAnswer>> {
-  const load = async (kind: PaperKind, n: number): Promise<{ name: string; data: Uint8Array }[]> => {
-    const out: { name: string; data: Uint8Array }[] = []
-    for (let i = 0; i < n; i++) out.push({ name: paperPage(kind, i).slice(7), data: (await resized(await window.markdock.readFile(testId, paperPage(kind, i)), 1000, 0.8)).data })
-    return out
-  }
-  return window.markdock.readStructure(await load('questionPaper', qpPages), await load('markScheme', msPages))
+  return window.markdock.readStructure(await paperImages(testId, 'questionPaper', qpPages), await paperImages(testId, 'markScheme', msPages))
 }
 
 export function toStructure(a: StructureAnswer): TestStructure {

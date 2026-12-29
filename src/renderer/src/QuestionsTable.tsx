@@ -43,12 +43,13 @@ export function QuestionsTable({ value, onChange }: { value: TestStructure; onCh
           <tr>
             <td />
             <td>Paper total</td>
-            <td>{value.choiceNote && <span className="hint">{value.choiceNote}</span>}</td>
+            <td />
             <td className="num" style={{ color: 'var(--ink)' }}>{edit ? <input className="inp sm num" aria-label="Paper total" placeholder={String(paperMax({ ...value, total: null }) ?? '')} value={value.total ?? ''} onChange={(e) => onChange?.({ ...value, total: num(e.target.value) })} /> : total ?? '?'}</td>
             <td />{edit && <td />}
           </tr>
         </tfoot>
       </table>
+      {value.choiceNote && <p className="hint" style={{ margin: '8px 0' }}>{value.choiceNote}</p>}
       {edit && (
         <div><button type="button" className="btn ghost" onClick={() => onChange?.({ ...value, questions: [...value.questions, { id: String(value.questions.length + 1), label: `Q${value.questions.length + 1}`, max: null, parts: [] }] })}><Plus size={15} />Add question</button></div>
       )}

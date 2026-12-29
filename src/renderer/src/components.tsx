@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, Loader2, Plus, X } from 'lucide-react'
-import type { GradeBoundary, ScriptPage, Box } from '@shared/types'
+import type { GradeBoundary, LineFix, ScriptPage, Box } from '@shared/types'
 
 /* Small building blocks for the v0.2 look: see docs/REDESIGN.md section 4. */
 
@@ -41,7 +42,7 @@ export function Seg<T extends string | number>({ value, options, onChange }: { v
 }
 
 /** Pop-up: Esc or the × closes it; clicks outside don't, so nothing typed is lost by accident. */
-export function Modal({ title, onClose, children, footer, size }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'wide' }): React.JSX.Element {
+export function Modal({ title, onClose, children, footer, size }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'wide' | 'full' }): React.JSX.Element {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -49,7 +50,7 @@ export function Modal({ title, onClose, children, footer, size }: { title: React
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [])
-  return (
+  const node = (
     <div className="ov">
       <div className={`modal ${size ?? ''}`} role="dialog" aria-modal="true">
         <div className="mh"><span>{title}</span><IconBtn icon={<X size={15} />} tip="Close" onClick={onClose} /></div>
@@ -58,6 +59,8 @@ export function Modal({ title, onClose, children, footer, size }: { title: React
       </div>
     </div>
   )
+  // Opened from the side panel, a full one still covers the whole page.
+  return size === 'full' ? createPortal(node, document.querySelector('.main') ?? document.body) : node
 }
 
 export interface MenuItem { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; checked?: boolean; divider?: boolean }
@@ -108,6 +111,9 @@ export function pageUrl(testId: string, file: string): Promise<string> {
   return p
 }
 
+/** Page images made on the spot, for the tutorial's sample pages. */
+export const setPageUrl = (testId: string, file: string, url: string): void => { urls.set(`${testId}/${file}`, Promise.resolve(url)) }
+
 /** Drops cached images after their files are replaced (a new question paper keeps the same page names). */
 export function forgetPageUrls(testId: string, prefix: string): void {
   for (const k of [...urls.keys()]) if (k.startsWith(`${testId}/${prefix}`)) { void urls.get(k)?.then((u) => URL.revokeObjectURL(u), () => undefined); urls.delete(k) }
@@ -139,9 +145,8 @@ export function Thumb({ testId, page, n, on, sm, onClick, style }: { testId: str
   )
 }
 
-/** A stored page at full width, with the amber box round a mark. */
-/** One page, with a box round the place in question, brought into view. A new `nudge` points to it again. */
-export function PageView({ testId, page, box, nudge, onOpen }: { testId: string; page: ScriptPage; box?: Box; nudge?: number; onOpen?: () => void }): React.JSX.Element {
+/** One page, with a box round the place in question, brought into view. A new `nudge` points to it again. `fixes` are Claude's numbered corrections. */
+export function PageView({ testId, page, box, nudge, onOpen, fixes, fix, onFix }: { testId: string; page: ScriptPage; box?: Box; nudge?: number; onOpen?: () => void; fixes?: LineFix[]; fix?: number | null; onFix?: (f: LineFix) => void }): React.JSX.Element {
   const url = usePageUrl(testId, page.file)
   const mark = useRef<HTMLSpanElement>(null)
   const at = box ? `${page.file} ${box.x} ${box.y}` : ''
@@ -151,6 +156,11 @@ export function PageView({ testId, page, box, nudge, onOpen }: { testId: string;
   return (
     <div className="pageview" onClick={onOpen} style={{ cursor: onOpen ? 'zoom-in' : undefined, aspectRatio: `${page.width} / ${page.height}` }}>
       <img src={url} alt="" draggable={false} />
+      {fixes?.map((f) => (
+        <button key={f.n} type="button" className={`fx ${f.kind === 'error' ? 'r' : 'a'} ${fix === f.n ? 'on' : ''}`} title={`${f.wrote} → ${f.better || 'leave it out'}`} aria-label={`Correction ${f.n}`}
+          onClick={(e) => { e.stopPropagation(); onFix?.(f) }}
+          style={{ left: `${(f.box.x / page.width) * 100}%`, top: `${(f.box.y / page.height) * 100}%`, width: `${(f.box.w / page.width) * 100}%`, height: `${(f.box.h / page.height) * 100}%` }}><i>{f.n}</i></button>
+      ))}
       {box && (
         <span key={`${at} ${nudge ?? 0}`} ref={mark} className="hl" style={{
           left: `${((box.x - pad) / page.width) * 100}%`, top: `${((box.y - pad) / page.height) * 100}%`,

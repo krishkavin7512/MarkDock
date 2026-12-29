@@ -36,11 +36,16 @@ export function writeJson(path: string, data: unknown): Promise<void> {
 
 let settings: Settings | null = null
 
+/** Documents, or her user folder when Windows can't say where Documents is (moved to a OneDrive that is gone). */
+export function documents(): string {
+  try { return app.getPath('documents') } catch { return app.getPath('home') }
+}
+
 export function defaultSettings(): Settings {
   return {
-    libraryDir: join(app.getPath('documents'), 'MarkDock Library'),
+    libraryDir: join(documents(), 'MarkDock Library'),
     backupDir: '',
-    scannerHost: '192.168.1.14',
+    scannerHost: '',
     claudePath: '',
     model: 'default',
     setupDone: false,
@@ -85,16 +90,6 @@ export function getLearning(): Learning {
 
 export const saveLearning = (l: Learning): Promise<void> => writeJson(lib('learning.json'), l)
 
-/** Writes a file inside a test's folder (page images, PDFs, papers). Paths can't escape it. */
-export async function writeTestFile(testId: string, name: string, data: Uint8Array): Promise<string> {
-  const path = join(testDir(testId), name)
-  if (relative(testDir(testId), path).startsWith('..')) throw new Error('Bad file name')
-  await fs.mkdir(dirname(path), { recursive: true })
-  await fs.writeFile(path, data)
-  markChanged()
-  return path
-}
-
 /**
  * A file named relative to a test's folder. Script PDFs live in the readable
  * Scripts folder, so their names climb out of the test folder ("../../Scripts/…");
@@ -104,6 +99,15 @@ export function testFilePath(testId: string, name: string): string {
   const path = resolve(testDir(testId), name)
   const rel = relative(resolve(getSettings().libraryDir), path)
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Bad file name')
+  return path
+}
+
+/** Writes a page image, paper or PDF of a test. A corrected PDF is rewritten where it's filed, in the readable folder. */
+export async function writeTestFile(testId: string, name: string, data: Uint8Array): Promise<string> {
+  const path = testFilePath(testId, name)
+  await fs.mkdir(dirname(path), { recursive: true })
+  await fs.writeFile(path, data)
+  markChanged()
   return path
 }
 
@@ -150,10 +154,12 @@ async function pruneEmpty(dir: string): Promise<void> {
  * Puts each script's PDF at <readable folder>\<Student>.pdf, with " (2)" for a
  * second script of the same student. Files already in the right place stay;
  * the rest move. Returns each script's PDF name relative to the test folder.
+ * Corrected copies go through here too, into the folder's Corrected folder.
  */
-export async function placePdfs(testId: string, items: { id: string; from: string; name: string }[]): Promise<Record<string, string>> {
-  const dir = readableDir(testId)
-  if (!dir) return {}
+export async function placePdfs(testId: string, items: { id: string; from: string; name: string }[], sub?: 'Corrected'): Promise<Record<string, string>> {
+  const base = readableDir(testId)
+  if (!base) return {}
+  const dir = sub ? join(base, sub) : base
   await fs.mkdir(dir, { recursive: true })
   const td = testDir(testId)
   const out: Record<string, string> = {}

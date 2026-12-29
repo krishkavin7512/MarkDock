@@ -1,7 +1,10 @@
 import { buildScanSettings, parseCapabilities, parseStatus, type EsclCapabilities, type EsclScanRequest, type EsclStatus } from '@shared/escl'
 import { request } from './http'
 
-const base = (host: string): string => `http://${host}/eSCL`
+function base(host: string): string {
+  if (!host) throw new Error('No printer address yet.')
+  return `http://${host}/eSCL`
+}
 
 export async function getScannerCapabilities(host: string): Promise<EsclCapabilities> {
   const r = await request(`${base(host)}/ScannerCapabilities`, { timeoutMs: 8000 })

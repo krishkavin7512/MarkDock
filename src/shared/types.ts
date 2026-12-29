@@ -54,6 +54,10 @@ export interface Test {
   paperCode?: string
   questionPaper?: StoredFile
   markScheme?: StoredFile
+  /** The reading texts some questions are answered from. */
+  insert?: StoredFile
+  /** Questions that need the insert, found while reading the mark scheme. */
+  needsInsert?: string[]
   structure: TestStructure
   createdAt: number
   /** This test's own grade boundaries; set from the Settings defaults when the test is made. */
@@ -66,10 +70,43 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface MarkCell {
   value: number | null
   confidence: Confidence
-  source: 'read' | 'teacher' | 'computed'
+  /** 'claude': MarkDock marked it from the mark scheme; note is the reason. */
+  source: 'read' | 'teacher' | 'computed' | 'claude'
   page?: number
   box?: Box
   note?: string
+}
+
+/** One numbered correction on a student's page: what they wrote, what it should be, and why. */
+export interface LineFix {
+  n: number
+  question?: string
+  /** 0-based page of the script. */
+  page: number
+  box: Box
+  wrote: string
+  better: string
+  why: string
+  /** A mistake, or something that is right but could be better. */
+  kind: 'error' | 'improve'
+}
+
+/** The mark scheme written out once per test, so every script is marked from the same words. */
+export interface MarkingGuide {
+  /** Which papers it was made from (see guideKey). */
+  madeFor: string
+  /** How to mark that applies to the whole paper. */
+  rules: string
+  /** The ideas in the reading texts, or empty without an insert. */
+  texts: string
+  questions: {
+    id: string
+    task: string
+    criteria: { key: string; label: string; max: number | null; levels: string }[]
+    notes: string
+    /** Can't be marked fully without the insert's texts. */
+    needsTexts: boolean
+  }[]
 }
 
 export interface ScriptPage {
@@ -80,12 +117,14 @@ export interface ScriptPage {
   blank: boolean
   /** Share of the page that is red ink (teacher's marking). */
   redInk: number
+  /** False when nothing is handwritten on it (a printed or unused page). Unknown on older scripts. */
+  written?: boolean
 }
 
 export type ScriptStatus = 'queued' | 'reading' | 'ok' | 'check' | 'error'
 
 export interface Issue {
-  kind: 'name' | 'sum' | 'unreadable' | 'unmarked' | 'structure' | 'limit' | 'filing' | 'other'
+  kind: 'name' | 'sum' | 'unreadable' | 'unmarked' | 'structure' | 'limit' | 'filing' | 'review' | 'other'
   message: string
   question?: string
   /** The page (0-based) it is on. For 'filing': where a second student's pages seem to start. */
@@ -118,6 +157,15 @@ export interface Script {
   readAt?: number
   /** Questions the student attempted (for "answer one of" papers). */
   attempted?: string[]
+  /** Marked by MarkDock from the mark scheme (the script had no red ink). */
+  byClaude?: boolean
+  /** She has checked Claude's marking and pressed Looks right. */
+  reviewed?: boolean
+  fixes?: LineFix[]
+  /** Where each answer ends, by question id, so the corrected copy can put the mark there. */
+  ends?: Record<string, { page: number; y: number }>
+  /** The pages with the marks and corrections written on them, relative to the test folder. */
+  correctedPdf?: string
 }
 
 export interface Library {
@@ -135,6 +183,8 @@ export interface Settings {
   scannerHost: string
   claudePath: string
   model: 'default' | 'sonnet' | 'opus'
+  /** Marks unmarked scripts. Opus unless she picks Sonnet, which uses about half as much of her plan. */
+  markModel?: 'opus' | 'sonnet'
   setupDone: boolean
   gradeBoundaries: GradeBoundary[]
   currentYearId?: string

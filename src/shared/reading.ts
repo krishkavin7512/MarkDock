@@ -38,16 +38,21 @@ export function growStructure(s: TestStructure, a: ScriptAnswer): TestStructure 
   return JSON.stringify(next) === JSON.stringify(s) ? s : next
 }
 
-export function applyAnswer(script: Script, a: ScriptAnswer, sent: number[], scale: number, structure: TestStructure, cls: ClassRoom): Script {
+/** `sent` are the pages Claude saw, in order; `scales` how much larger each one is in the library. */
+export function applyAnswer(script: Script, a: ScriptAnswer, sent: number[], scales: number[], structure: TestStructure, cls: ClassRoom): Script {
   const marks: Record<string, MarkCell> = {}
-  const scaled = (b: Box | null | undefined): Box | undefined => (b ? { x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale } : undefined)
+  /** n: the page as Claude numbers them, from 1. */
+  const scaled = (b: Box | null | undefined, n: number | null): Box | undefined => {
+    const scale = scales[(n ?? 1) - 1] ?? 1
+    return b ? { x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale } : undefined
+  }
   const rank = { high: 3, medium: 2, low: 1 }
   for (const m of a.marks) {
     const key = normKey(m.key)
     const cell: MarkCell = {
       value: m.value, confidence: m.confidence, source: 'read', note: m.note ?? undefined,
       page: sent[m.page - 1] ?? undefined,
-      box: scaled(m.box)
+      box: scaled(m.box, m.page)
     }
     if (!marks[key] || rank[cell.confidence] > rank[marks[key].confidence]) marks[key] = cell
   }
@@ -63,7 +68,7 @@ export function applyAnswer(script: Script, a: ScriptAnswer, sent: number[], sca
   const match = matchStudent(a.studentName, cls.students)
   const next: Script = {
     ...script, marks, remarks, readName: a.studentName, nameConfidence: a.nameConfidence,
-    nameAt: a.nameAt && namePage !== undefined ? { page: namePage, box: scaled(a.nameAt.box)! } : undefined,
+    nameAt: a.nameAt && namePage !== undefined ? { page: namePage, box: scaled(a.nameAt.box, a.nameAt.page)! } : undefined,
     studentId: match.sure ? match.student!.id : script.studentId, attempted: a.attempted.map((q) => questionOf(normKey(q))),
     overallRemark: [a.summary, general.length ? `Teacher: "${general.join('; ')}"` : ''].filter(Boolean).join(' '),
     readAt: Date.now()
@@ -78,7 +83,7 @@ export function applyAnswer(script: Script, a: ScriptAnswer, sent: number[], sca
   for (const [k, c] of Object.entries(marks)) if (c.source === 'read' && c.confidence === 'low') issues.push({ kind: 'unreadable', question: k, message: `${k === 'total' ? 'Total' : k}: the mark${c.value !== null ? ` (${c.value}?)` : ''} is hard to read${c.note ? `: ${c.note}` : ''}.` })
   for (const p of a.problems) {
     const page = p.page !== null ? sent[p.page - 1] : undefined
-    issues.push({ kind: 'other', message: p.text, page, box: page !== undefined ? scaled(p.box) : undefined })
+    issues.push({ kind: 'other', message: p.text, page, box: page !== undefined ? scaled(p.box, p.page) : undefined })
   }
   return { ...next, issues, status: issues.length ? 'check' : 'ok' }
 }

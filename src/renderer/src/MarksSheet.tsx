@@ -64,7 +64,7 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
       )
     }
     const isSel = selected?.scriptId === sc.id && selected.key === key && selected.kind === 'mark'
-    const tone = cell?.source === 'teacher' ? 't' : cell?.source === 'read' && cell.confidence !== 'high' ? 'u' : ''
+    const tone = cell?.source === 'teacher' ? 't' : (cell?.source === 'read' && cell.confidence !== 'high') || (cell?.source === 'claude' && cell.confidence === 'low') ? 'u' : ''
     const startEdit = (v: string): void => setEditing({ scriptId: sc.id, key, value: v })
     return (
       <td key={key} className={`m ${extra}`}>
@@ -92,8 +92,10 @@ export function MarksSheet({ test, cls, scripts, boundaries, remarks, selected, 
         <button type="button" onClick={() => onStudent(sc.id)}>
           {pending(sc) ? <Spinner size={11} /> : <Dot tone={scriptTone(sc)} />}
           {st ? <span>{st.name}</span>
+            : pending(sc) ? <span className="faint">{sc.readName ?? 'Reading…'}</span>
             : sc.readName ? <><span className="amb">Unknown</span><span className="faint">written as “{sc.readName}”</span></>
             : <><span className="amb">Unknown student</span><span className="faint">{sc.pages.length} pages</span></>}
+          {sc.byClaude && !pending(sc) && <span className="tag" title={sc.reviewed ? 'Marked by Claude, checked by you' : 'Marked by Claude. Not checked yet'}>{sc.reviewed ? 'Claude' : 'By Claude'}</span>}
         </button>
       </td>
     )

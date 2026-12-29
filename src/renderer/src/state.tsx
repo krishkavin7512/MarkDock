@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ClassRoom, LastView, Learning, Library, QueueState, Script, Settings, Test, TestTab, Year } from '@shared/types'
+import { afterRestart } from '@shared/correcting'
+import type { ClassRoom, LastView, Learning, Library, QueueState, Script, Settings, StoredFile, Test, TestStructure, TestTab, Year } from '@shared/types'
 
 /** Where she is. The sidebar is the whole navigation (docs/REDESIGN.md D2). */
 export type View =
@@ -11,9 +12,14 @@ export type View =
 
 export interface Toast { id: number; text: string; sub?: string; tone?: 'ok' | 'warn' | 'crit'; action?: { label: string; run: () => void } }
 export interface AskOpts { title: string; body: ReactNode; confirm: string; danger?: boolean }
-export interface NewTestOpts { classId?: string; editTestId?: string }
+export interface NewTestOpts {
+  classId?: string
+  editTestId?: string
+  /** The window as the tutorial shows it: at one step, filled in, reading and storing nothing. */
+  sample?: { id: string; step: number; name: string; date: string; papers: Record<'questionPaper' | 'markScheme' | 'insert', (StoredFile & { name: string }) | null>; draft: TestStructure }
+}
 
-interface Ctx {
+export interface AppState {
   settings: Settings | null
   saveSettings: (patch: Partial<Settings>) => Promise<void>
   library: Library
@@ -39,14 +45,23 @@ interface Ctx {
   openNewTest: (o: NewTestOpts | null) => void
   /** Files every script PDF of a test under Scripts\<Year>\<Class>\<Test>\<Student>.pdf. */
   syncPdfs: (testId: string) => Promise<void>
+  /** Writes the corrected copy of a script Claude marked, and files it under the student's name. False if it couldn't be written. */
+  writeCorrected: (testId: string, scriptId: string) => Promise<boolean>
+  /** The same, a moment after the last change, so typing a remark doesn't write it at every key. */
+  touchCorrected: (testId: string, scriptId: string) => void
   deleteTest: (testId: string) => Promise<void>
   deleteClass: (classId: string) => Promise<void>
   /** Tests whose question paper Claude is reading right now. */
   paperReading: Record<string, boolean>
   setPaperReading: (testId: string, on: boolean) => void
+  /** The tutorial is open over the app. */
+  tutorial: boolean
+  setTutorial: (on: boolean) => void
+  /** Inside the tutorial: made-up data, and nothing is saved, scanned or sent. */
+  sample?: boolean
 }
 
-const AppCtx = createContext<Ctx | null>(null)
+export const AppCtx = createContext<AppState | null>(null)
 const EMPTY_LIB: Library = { version: 1, years: [], classes: [], tests: [] }
 
 export function currentYear(lib: Library, s: Settings | null): Year | undefined {
@@ -78,17 +93,19 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const [queue, setQueue] = useState<QueueState>({ running: false, pausedUntil: null, pauseReason: null, pending: 0, current: null })
   const [view, setView] = useState<View>({ kind: 'none' })
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [asking, setAsking] = useState<Ctx['asking']>(null)
+  const [asking, setAsking] = useState<AppState['asking']>(null)
   const [newTest, openNewTest] = useState<NewTestOpts | null>(null)
   const [paperReading, setReading] = useState<Record<string, boolean>>({})
+  const [tutorial, setTutorial] = useState(false)
   // Latest copies for updates that chain (a scan saves many scripts in a row).
   const libRef = useRef(library), scriptsRef = useRef(scripts), learnRef = useRef(learning), viewRef = useRef(view), setRef = useRef(settings)
   libRef.current = library; scriptsRef.current = scripts; learnRef.current = learning; viewRef.current = view; setRef.current = settings
 
   const loadAll = async (s: Settings): Promise<void> => {
-    const lib = await window.markdock.library()
+    const [lib, learned] = await Promise.all([window.markdock.library(), window.markdock.learning()])
+    // All at once: a library shown before its view would open the first class and remember that instead.
     setLibrary(lib); libRef.current = lib
-    setLearning(await window.markdock.learning())
+    setLearning(learned)
     setScripts({}); scriptsRef.current = {}
     setView(startView(lib, s))
   }
@@ -104,7 +121,7 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   }, [])
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
-  const toast = useCallback<Ctx['toast']>((text, tone, more) => {
+  const toast = useCallback<AppState['toast']>((text, tone, more) => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t.slice(-3), { id, text, tone, ...more }])
     // Errors stay until she clicks them; the rest go after a few seconds.
@@ -141,20 +158,21 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
 
   const loadScripts = useCallback(async (testId: string) => {
     if (scriptsRef.current[testId]) return scriptsRef.current[testId]
-    const list = await window.markdock.scripts(testId)
+    const list = afterRestart(await window.markdock.scripts(testId))
+    if (scriptsRef.current[testId]) return scriptsRef.current[testId] // changed while this was loading
     scriptsRef.current = { ...scriptsRef.current, [testId]: list }
     setScripts(scriptsRef.current)
     return list
   }, [])
 
   const updateScripts = useCallback(async (testId: string, fn: (s: Script[]) => Script[]) => {
-    const current = scriptsRef.current[testId] ?? (await window.markdock.scripts(testId))
+    const current = scriptsRef.current[testId] ?? (await loadScripts(testId))
     const next = fn(current)
     scriptsRef.current = { ...scriptsRef.current, [testId]: next }
     setScripts(scriptsRef.current)
     await window.markdock.saveScripts(testId, next)
     return next
-  }, [])
+  }, [loadScripts])
 
   const ask = useCallback((o: AskOpts) => new Promise<boolean>((resolve) => {
     setAsking({ ...o, resolve: (ok) => { setAsking(null); resolve(ok) } })
@@ -162,22 +180,53 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
 
   // One PDF move at a time, so two quick changes can't trip over each other.
   const pdfChain = useRef<Promise<void>>(Promise.resolve())
-  const syncPdfs = useCallback((testId: string) => {
-    const run = pdfChain.current.then(async () => {
+  const fileAll = useCallback(async (testId: string): Promise<void> => {
       const lib = libRef.current
       const t = lib.tests.find((x) => x.id === testId), c = lib.classes.find((x) => x.id === t?.classId)
       if (!t || !c) return
       const list = scriptsRef.current[testId] ?? (await window.markdock.scripts(testId))
-      const items = list.filter((s) => s.pdf).map((s) => ({ id: s.id, from: s.pdf!, name: pdfName(s, c) }))
-      if (!items.length) return
-      const placed = await window.markdock.placePdfs(testId, items)
-      if (list.some((s) => placed[s.id] && placed[s.id] !== s.pdf)) {
-        await updateScripts(testId, (all) => all.map((s) => (placed[s.id] && placed[s.id] !== s.pdf ? { ...s, pdf: placed[s.id] } : s)))
+      for (const field of ['pdf', 'correctedPdf'] as const) {
+        const items = list.filter((s) => s[field]).map((s) => ({ id: s.id, from: s[field]!, name: pdfName(s, c) }))
+        if (!items.length) continue
+        const placed = await window.markdock.placePdfs(testId, items, field === 'correctedPdf' ? 'Corrected' : undefined)
+        if (list.some((s) => placed[s.id] && placed[s.id] !== s[field])) {
+          await updateScripts(testId, (all) => all.map((s) => (placed[s.id] && placed[s.id] !== s[field] ? { ...s, [field]: placed[s.id] } : s)))
+        }
       }
-    }).catch((e) => console.error('Filing the PDFs failed', e))
+  }, [updateScripts])
+
+  const syncPdfs = useCallback((testId: string) => {
+    const run = pdfChain.current.then(() => fileAll(testId)).catch((e) => console.error('Filing the PDFs failed', e))
     pdfChain.current = run
     return run
-  }, [updateScripts])
+  }, [fileAll])
+
+  const writeCorrected = useCallback((testId: string, scriptId: string): Promise<boolean> => {
+    clearTimeout(touched.current[scriptId])
+    const run = pdfChain.current.then(async () => {
+      const lib = libRef.current
+      const t = lib.tests.find((x) => x.id === testId), c = lib.classes.find((x) => x.id === t?.classId)
+      const sc = (scriptsRef.current[testId] ?? (await window.markdock.scripts(testId))).find((s) => s.id === scriptId)
+      if (!t || !c || !sc?.byClaude) return false
+      const out = sc.correctedPdf ?? `corrected/${sc.id}.pdf`
+      await window.markdock.buildCorrected(testId, out, sc, pdfName(sc, c))
+      if (!sc.correctedPdf) await updateScripts(testId, (all) => all.map((s) => (s.id === scriptId ? { ...s, correctedPdf: out } : s)))
+      await fileAll(testId)
+      return true
+    }).catch((e) => {
+      console.error('Writing the corrected copy failed', e)
+      toast('The corrected PDF couldn’t be updated.', 'warn', { sub: /EBUSY|EPERM|EACCES/.test(String(e)) ? 'It’s open in another program. Close it there, then press Corrected PDF.' : cleanError(e) })
+      return false
+    })
+    pdfChain.current = run.then(() => undefined)
+    return run
+  }, [fileAll, updateScripts, toast])
+
+  const touched = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const touchCorrected = useCallback((testId: string, scriptId: string): void => {
+    clearTimeout(touched.current[scriptId])
+    touched.current[scriptId] = setTimeout(() => void writeCorrected(testId, scriptId), 1500)
+  }, [writeCorrected])
 
   const forget = (testIds: string[]): void => {
     const next = { ...scriptsRef.current }
@@ -219,15 +268,15 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   return (
     <AppCtx.Provider value={{
       settings, saveSettings, library, updateLibrary, learning, updateLearning, scripts, loadScripts, updateScripts, queue,
-      view, go, year, classes, toasts, toast, dismissToast, ask, asking, newTest, openNewTest, syncPdfs, deleteTest, deleteClass,
-      paperReading, setPaperReading
+      view, go, year, classes, toasts, toast, dismissToast, ask, asking, newTest, openNewTest, syncPdfs, writeCorrected, touchCorrected, deleteTest, deleteClass,
+      paperReading, setPaperReading, tutorial, setTutorial
     }}>
       {children}
     </AppCtx.Provider>
   )
 }
 
-export function useApp(): Ctx {
+export function useApp(): AppState {
   const c = useContext(AppCtx)
   if (!c) throw new Error('useApp outside provider')
   return c

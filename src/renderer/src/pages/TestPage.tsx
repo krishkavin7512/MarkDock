@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ChevronRight, Download, ExternalLink, FileText, MoreHorizontal, Pencil, RefreshCw, ScanLine, Table2, Trash2, X } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Download, ExternalLink, FileCheck2, FileText, ListChecks, MoreHorizontal, Pencil, RefreshCw, ScanLine, Table2, Trash2, X } from 'lucide-react'
 import { blankText, paperTotal, percentage, questionMark, stats, structureTotal } from '@shared/marks'
+import { resumeClock } from '@shared/limits'
 import type { TestTab } from '@shared/types'
 import { cleanError, needsCheck, useApp } from '../state'
 import { useScan } from '../scan'
-import { clock, Dot, Empty, Field, fmtDate, IconBtn, Menu, Modal, ownPageUrl, PageView, plural, Spinner, Thumb } from '../components'
+import { Dot, Empty, Field, fmtDate, IconBtn, Menu, Modal, ownPageUrl, PageView, plural, Spinner, Thumb } from '../components'
 import { MarksSheet, type CellRef } from '../MarksSheet'
 import { Viewer, type ViewerItem } from '../Viewer'
 import { useTestOps, type TestOps } from '../testOps'
 import { markLabel, scriptTone } from '../lib/issues'
+import { onScripts, stageText } from '../lib/pipeline'
 import { ScanTab } from './ScanTab'
-import { CheckTab } from './CheckTab'
+import { CheckTab, ScriptView } from './CheckTab'
 import { PaperTab } from './PaperTab'
 
 /** A test is a workspace: Marks · Scan · Check · Paper. */
@@ -29,6 +31,7 @@ export function TestPage({ testId }: { testId: string }): React.JSX.Element {
   const tab: TestTab = v?.tab ?? (list.length ? 'marks' : 'scan')
   const setTab = (t: TestTab): void => go({ kind: 'test', id: testId, tab: t })
   const toCheck = list.filter(needsCheck).length
+  const under = list.filter((s) => s.status === 'reading' || s.status === 'queued').length
   const max = structureTotal(test.structure)
   const avg = stats(list.map((s) => percentage(paperTotal(s, test.structure), max))).average
   const unconfirmed = test.structure.questions.length > 0 && !test.structure.confirmed
@@ -58,7 +61,7 @@ export function TestPage({ testId }: { testId: string }): React.JSX.Element {
     try { await deleteTest(testId); toast(`${test.name} deleted`, 'ok') } catch (e) { toast(cleanError(e), 'crit') }
   }
 
-  const meta = [fmtDate(test.date), list.length ? plural(list.length, 'script') : 'no scripts yet', list.length ? (toCheck ? `${toCheck} to check` : 'all done') : null, avg !== null ? `class average ${Math.round(avg)}%` : null].filter(Boolean).join(' · ')
+  const meta = [fmtDate(test.date), list.length ? plural(list.length, 'script') : 'no scripts yet', list.length && toCheck ? `${toCheck} to check` : null, under ? `${under} still with Claude` : list.length && !toCheck ? 'all done' : null, avg !== null ? `class average ${Math.round(avg)}%` : null].filter(Boolean).join(' · ')
 
   return (
     <>
@@ -130,7 +133,7 @@ function MarksTab({ ops }: { ops: TestOps }): React.JSX.Element {
     return (
       <div className="pane">
         <Empty icon={<Table2 size={28} />} title="No scripts yet" action={<button type="button" className="btn pri" onClick={() => go({ kind: 'test', id: test.id, tab: 'scan' })}><ScanLine size={15} />Go to Scan</button>}>
-          Scan the marked scripts and the marks fill in here, student by student.
+          Scan the scripts and the marks fill in here, student by student. Claude reads your marks, or marks the scripts itself when they aren’t marked yet.
         </Empty>
       </div>
     )
@@ -149,17 +152,17 @@ function MarksTab({ ops }: { ops: TestOps }): React.JSX.Element {
 
   let bar: React.JSX.Element
   if (editingWhat) bar = <><span className="muted">Editing {editingWhat}</span><span className="faint">Enter saves · Esc cancels</span><span className="grow" /></>
-  else if (working && queue.pausedUntil) bar = <><Dot tone="a" /><span className="amb">Waiting for Claude · {Number.isFinite(queue.pausedUntil) ? `carries on at ${clock(queue.pausedUntil)}` : 'signed out'}</span><span className="grow" /><span className="faint">{read} of {list.length} read</span></>
+  else if (working && queue.pausedUntil) bar = <><Dot tone="a" /><span className="amb">Waiting for Claude · {Number.isFinite(queue.pausedUntil) ? `carries on at ${resumeClock(queue.pausedUntil)}` : 'signed out'}</span><span className="grow" /><span className="faint">{read} of {list.length} done</span></>
   else if (working) {
     bar = <>
-      <Spinner /><span>{p?.stage === 'Reading marks' ? `Reading marks · student ${Math.min(p.done + 1, p.total)} of ${p.total}` : p?.stage === 'Sorting pages into students' ? 'Sorting the pages into students' : 'Looking at the pages'}</span>
-      <div className={`prog ${p?.stage === 'Reading marks' ? '' : 'run'}`} style={{ width: 160 }}><i style={{ width: p && p.total ? `${(p.done / p.total) * 100}%` : '30%' }} /></div>
-      <span className="grow" /><span className="faint">Rows fill in as each student is read</span>
+      <Spinner /><span>{stageText(p)}</span>
+      <div className={`prog ${onScripts(p) ? '' : 'run'}`} style={{ width: 160 }}><i style={{ width: p && p.total ? `${(p.done / p.total) * 100}%` : '30%' }} /></div>
+      <span className="grow" /><span className="faint">Rows fill in as each student is done</span>
     </>
   } else {
     bar = <>
       <span className="muted">{plural(list.length, 'script')}</span><span className="faint">·</span>
-      <span className="faint">Grey: read by Claude</span><span className="faint">·</span>
+      <span className="faint">Grey: from Claude</span><span className="faint">·</span>
       <span style={{ color: '#fff' }}>White: typed by you</span><span className="faint">·</span>
       <span className="amb">Amber: unsure</span><span className="grow" />
     </>
@@ -201,12 +204,13 @@ function StudentPanel({ ops, scriptId, cell, onClose, onSee, onEditText }: { ops
   const { test, cls, list } = ops
   const sc = list.find((s) => s.id === scriptId)!
   const [viewing, setViewing] = useState<number | null>(null)
+  const [over, setOver] = useState(false)
   const st = cls.students.find((s) => s.id === sc.studentId)
-  const status = sc.status === 'ok' ? 'Done' : sc.status === 'check' ? 'To check' : sc.status === 'error' ? 'Couldn’t read' : 'Reading'
+  const status = sc.byClaude && sc.status === 'check' ? 'Marked by Claude, to check' : sc.status === 'ok' ? (sc.byClaude ? 'Marked by Claude, checked by you' : 'Done') : sc.status === 'check' ? 'To check' : sc.status === 'error' ? 'Couldn’t read' : 'Reading'
   const busy = ops.busy[sc.id] || sc.status === 'reading' || sc.status === 'queued'
   const c = cell ? sc.marks[cell] : undefined
   const items: ViewerItem[] = sc.pages.map((p, i) => ({ key: `${sc.id}-${i}`, label: `Page ${i + 1}`, load: () => ownPageUrl(test.id, p.file) }))
-  const unsure = (key: string): boolean => { const m = sc.marks[key]; return m?.source === 'read' && m.confidence !== 'high' }
+  const unsure = (key: string): boolean => { const m = sc.marks[key]; return (m?.source === 'read' && m.confidence !== 'high') || (m?.source === 'claude' && m.confidence === 'low') }
   /** A number read from a page is a link to where it is written. */
   const see = (key: string): { className: string; title?: string; onClick?: () => void } => {
     const p = sc.marks[key]?.page, cls2 = unsure(key) ? 'amb' : ''
@@ -217,18 +221,24 @@ function StudentPanel({ ops, scriptId, cell, onClose, onSee, onEditText }: { ops
     <aside className="panel" aria-label="Student">
       <div className="pnh">
         <div>
-          <b className={st ? '' : 'amb'}>{st?.name ?? 'Unknown student'}</b>
+          <b className={st || busy ? '' : 'amb'}>{st?.name ?? (busy ? sc.readName ?? 'Reading…' : 'Unknown student')}</b>
           <p className="meta"><Dot tone={scriptTone(sc)} />{status}{sc.readName && sc.readName !== st?.name ? ` · written as “${sc.readName}”` : ''} · {plural(sc.pages.length, 'page')}</p>
         </div>
         <IconBtn icon={<X size={15} />} tip="Close" left onClick={onClose} />
       </div>
       <div className="pnb">
+        {sc.byClaude && (
+          <div className="row" style={{ marginBottom: 14 }}>
+            <button type="button" className="btn pri" disabled={busy} onClick={() => setOver(true)}><ListChecks size={15} />See the corrections{sc.fixes?.length ? ` (${sc.fixes.length})` : ''}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void ops.openCorrected(sc)}><FileCheck2 size={15} />Corrected PDF</button>
+          </div>
+        )}
         {cell ? (
           <div className="stack" style={{ gap: 10 }}>
             {c?.page !== undefined && sc.pages[c.page]
               ? <PageView testId={test.id} page={sc.pages[c.page]} box={c.box} onOpen={() => setViewing(c.page!)} />
-              : <p className="hint">{c ? 'No place on the paper is recorded for this mark.' : 'Worked out from the part marks.'}</p>}
-            {c && unsure(cell) && <div className="note a"><AlertTriangle size={15} /><div><b>{markLabel(cell, test)}: read as {c.value ?? 'nothing'}.</b> Claude wasn’t sure{c.note ? `: ${c.note}` : ''}. Type the right mark in the sheet, or press Looks right in Check.</div></div>}
+              : <p className="hint">{!c ? 'Worked out from the part marks.' : c.source === 'claude' ? <><b style={{ color: 'var(--ink)', fontWeight: 500 }}>{markLabel(cell, test)}: {c.value}.</b> {c.note}</> : c.source === 'teacher' ? '' : 'No place on the paper is recorded for this mark.'}</p>}
+            {c && c.source !== 'claude' && unsure(cell) && <div className="note a"><AlertTriangle size={15} /><div><b>{markLabel(cell, test)}: read as {c.value ?? 'nothing'}.</b> Claude wasn’t sure{c.note ? `: ${c.note}` : ''}. Type the right mark in the sheet, or press Looks right in Check.</div></div>}
             {c?.source === 'teacher' && <p className="hint">You typed this mark.</p>}
           </div>
         ) : (
@@ -265,12 +275,13 @@ function StudentPanel({ ops, scriptId, cell, onClose, onSee, onEditText }: { ops
           <option value="">Unknown student</option>
           {cls.students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <button type="button" className="btn" disabled={busy} onClick={() => void ops.reread(sc)}>{busy ? <Spinner /> : <RefreshCw size={15} />}Read again</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void ops.reread(sc)}>{busy ? <Spinner /> : <RefreshCw size={15} />}{sc.byClaude ? 'Mark again' : sc.issues.some((i) => i.kind === 'unmarked' && !i.resolved) ? 'Mark it' : 'Read again'}</button>
         <button type="button" className="btn" disabled={!sc.pdf} onClick={() => sc.pdf && void window.markdock.openFile(test.id, sc.pdf)}><ExternalLink size={15} />Open PDF</button>
         <span className="grow" />
         <IconBtn icon={<Trash2 size={15} />} tip="Delete script" left onClick={() => void ops.deleteScript(sc)} />
       </div>
       {viewing !== null && <Viewer items={items} start={viewing} onClose={() => setViewing(null)} />}
+      {over && <Modal size="full" title={`${st?.name ?? 'Unknown student'} · ${test.name}`} onClose={() => setOver(false)}><div className="ck"><div className="ck-r"><ScriptView ops={ops} sc={sc} over /></div></div></Modal>}
     </aside>
   )
 }

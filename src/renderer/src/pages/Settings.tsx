@@ -51,6 +51,7 @@ function Updates(): React.JSX.Element {
 export function SettingsPage(): React.JSX.Element {
   const { settings, saveSettings, learning, updateLearning, toast, queue } = useApp()
   const [claude, setClaude] = useState<ClaudeStatus | null>(null)
+  const [installing, setInstalling] = useState(false) // the installer's window has been opened: two at once clash
   const [checking, setChecking] = useState(false)
   const [backup, setBackup] = useState<{ at: number; error?: string } | null>(null)
   const [backingUp, setBackingUp] = useState(false)
@@ -73,7 +74,7 @@ export function SettingsPage(): React.JSX.Element {
   if (!settings) return <div className="pane" />
 
   const signedOut = queue.pausedUntil !== null && !Number.isFinite(queue.pausedUntil)
-  const check = async (): Promise<void> => { setChecking(true); try { setClaude(await window.markdock.claudeStatus(true)) } finally { setChecking(false) } }
+  const check = async (): Promise<void> => { setChecking(true); setInstalling(false); try { setClaude(await window.markdock.claudeStatus(true)) } finally { setChecking(false) } }
   const pickLibrary = async (): Promise<void> => { const f = await window.markdock.pickFolder(settings.libraryDir || undefined); if (f && f !== settings.libraryDir) setNewLib(f) }
   const pickBackup = async (): Promise<void> => {
     const f = await window.markdock.pickFolder(settings.backupDir || undefined)
@@ -97,8 +98,9 @@ export function SettingsPage(): React.JSX.Element {
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
   const out = signedOut || (claude?.found && claude.signedIn === false)
   const claudeLine = !claude ? <><Spinner /><span className="grow muted">Looking for Claude Code…</span></>
-    : !claude.found ? <><Dot tone="r" /><span className="grow red">Claude Code isn’t installed on this laptop.</span></>
+    : !claude.found ? <><Dot tone="r" /><span className="grow red">Claude Code isn’t installed on this laptop.</span><button type="button" className="btn pri" disabled={installing} onClick={() => { setInstalling(true); void window.markdock.claudeInstall() }}>Install</button></>
     : out ? <><Dot tone="a" /><span className="grow">Claude Code {claude.version} · <span className="amb">signed out</span></span><button type="button" className="btn pri" onClick={() => void window.markdock.claudeSignIn()}>Sign in</button></>
+    : claude.signedIn === null && claude.message ? <><Dot tone="a" /><span className="grow">Claude Code {claude.version} · <span className="amb">didn’t answer. Is the laptop online?</span></span><button type="button" className="btn" onClick={() => void window.markdock.claudeSignIn()}>Sign in</button></>
     : <><Dot tone="g" /><span className="grow">Claude Code {claude.version}{claude.signedIn ? ' · signed in' : ''}</span></>
 
   return (
@@ -108,9 +110,14 @@ export function SettingsPage(): React.JSX.Element {
         <div className="set">
           <Section title="Claude" hint="MarkDock reads scripts with Claude Code, on your own Claude plan.">
             <div className="stat">{claudeLine}<button type="button" className="btn" disabled={checking} onClick={() => void check()}>{checking ? <Spinner /> : <RefreshCw size={15} />}Check again</button></div>
+            {claude && !claude.found && <p className="hint">The Claude desktop app isn’t enough: Claude Code is a separate, free program from Anthropic. Install opens a window that runs its installer. When it has finished, press Check again. A warning about PATH doesn’t matter here.</p>}
             <div className="field"><span className="lbl">Model for reading scripts</span>
               <Seg value={settings.model} onChange={(v) => void saveSettings({ model: v })} options={[{ value: 'default', label: 'Default' }, { value: 'sonnet', label: 'Sonnet' }, { value: 'opus', label: 'Opus' }]} />
               <p className="hint">Default lets Claude Code choose. Sonnet uses less of the plan; Opus is the most careful. If the plan’s limit is reached, MarkDock waits and carries on when it resets.</p>
+            </div>
+            <div className="field"><span className="lbl">Model for marking scripts</span>
+              <Seg value={settings.markModel ?? 'opus'} onChange={(v) => void saveSettings({ markModel: v })} options={[{ value: 'opus', label: 'Opus' }, { value: 'sonnet', label: 'Sonnet' }]} />
+              <p className="hint">For scripts you haven’t marked. Opus finds the most mistakes. Sonnet uses about half as much of the plan and misses a few more.</p>
             </div>
           </Section>
 
@@ -132,7 +139,7 @@ export function SettingsPage(): React.JSX.Element {
             </Field>
             <div className="stat">
               {scanner.state === 'checking' ? <><Spinner /><span className="grow muted">Asking the printer…</span></>
-                : scanner.state === 'down' ? <><Dot tone="r" /><span className="grow red">No printer answered at {settings.scannerHost}.</span></>
+                : scanner.state === 'down' ? <><Dot tone="r" /><span className="grow red">{settings.scannerHost ? `No printer answered at ${settings.scannerHost}.` : 'No printer set yet. Press Find printer.'}</span></>
                 : <><Dot tone="g" /><span className="grow">The printer answered · {scanner.state === 'ok' ? 'paper in the feeder' : 'no paper in the feeder'}</span></>}
               <IconBtn icon={<RefreshCw size={15} />} tip="Check again" left onClick={checkScanner} />
             </div>

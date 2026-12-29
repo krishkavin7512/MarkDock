@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, BookOpen, ChevronDown, ChevronRight, Inbox, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronDown, ChevronRight, CircleHelp, Inbox, Plus, Settings as SettingsIcon } from 'lucide-react'
 import { findYear } from '@shared/years'
+import { resumeClock } from '@shared/limits'
 import type { ClassRoom } from '@shared/types'
 import { AppProvider, needsCheck, uid, useApp } from './state'
 import { ScanProvider, useScan } from './scan'
-import { clock, Dot, Empty, Field, IconBtn, Menu, Modal, Spinner } from './components'
+import { Dot, Empty, Field, IconBtn, Menu, Modal, Spinner } from './components'
 import icon from './assets/icon.png'
 import { Setup } from './pages/Setup'
 import { ClassPage } from './pages/ClassPage'
@@ -12,19 +13,20 @@ import { TestPage } from './pages/TestPage'
 import { NeedsPage } from './pages/NeedsPage'
 import { SettingsPage } from './pages/Settings'
 import { NewTest } from './NewTest'
+import { Tutorial } from './tutorial/Tutorial'
 
 /* ------------------------------------------------------------------ sidebar */
 
 function StatusLine(): React.JSX.Element {
-  const { queue, paperReading, settings, go } = useApp()
+  const { queue, paperReading, settings, go, sample } = useApp()
   const { activity } = useScan()
   const [claude, setClaude] = useState<'ok' | 'missing' | null>(null)
-  useEffect(() => { void window.markdock.claudeStatus(false).then((s) => setClaude(s.found ? 'ok' : 'missing'), () => setClaude(null)) }, [settings?.claudePath])
+  useEffect(() => { if (!sample) void window.markdock.claudeStatus(false).then((s) => setClaude(s.found ? 'ok' : 'missing'), () => setClaude(null)) }, [settings?.claudePath])
   let body: React.JSX.Element
   if (queue.pausedUntil) {
     body = !Number.isFinite(queue.pausedUntil)
       ? <><Dot tone="a" /><span className="amb">Signed out of Claude</span></>
-      : <><Dot tone="a" /><span className="amb">Paused until {clock(queue.pausedUntil)}</span></>
+      : <><Dot tone="a" /><span className="amb">Paused until {resumeClock(queue.pausedUntil)}</span></>
   } else if (activity) {
     body = <><Spinner /><span>{activity}</span></>
   } else if (queue.running) {
@@ -42,7 +44,7 @@ function StatusLine(): React.JSX.Element {
 }
 
 function Sidebar(): React.JSX.Element {
-  const { library, view, go, year, classes, scripts, saveSettings, updateLibrary, openNewTest } = useApp()
+  const { library, view, go, year, classes, scripts, saveSettings, updateLibrary, openNewTest, setTutorial } = useApp()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [newYear, setNewYear] = useState<string | null>(null)
   const [newClass, setNewClass] = useState<string | null>(null)
@@ -117,6 +119,7 @@ function Sidebar(): React.JSX.Element {
         })}
       </div>
 
+      <button type="button" className="sb-i" onClick={() => setTutorial(true)}><CircleHelp size={15} /><span className="tt">Tutorial</span></button>
       <button type="button" className={`sb-i ${view.kind === 'settings' ? 'on' : ''}`} onClick={() => go({ kind: 'settings' })}><SettingsIcon size={15} /><span className="tt">Settings</span></button>
       <StatusLine />
 
@@ -160,7 +163,7 @@ function PausedBar(): React.JSX.Element | null {
     )
   }
   return (
-    <div className="bar"><AlertTriangle size={15} /><span>{queue.pauseReason ?? 'Claude has paused: the Claude usage limit is reached.'} It carries on by itself at {clock(queue.pausedUntil)}. Nothing is lost.</span><span className="grow" />
+    <div className="bar"><AlertTriangle size={15} /><span>{queue.pauseReason ?? 'Claude has paused: the Claude usage limit is reached.'} It carries on by itself at {resumeClock(queue.pausedUntil)}. Nothing is lost.</span><span className="grow" />
       <button type="button" className="btn sm" onClick={() => void window.markdock.resumeQueue()}>Try now</button>
     </div>
   )
@@ -196,7 +199,7 @@ function Ask(): React.JSX.Element | null {
 }
 
 function Main(): React.JSX.Element {
-  const { view, classes, go, newTest } = useApp()
+  const { view, classes, go, newTest, setTutorial } = useApp()
   // A view that went away (a class of another year): open the first class instead.
   useEffect(() => { if (view.kind === 'none' && classes.length) go({ kind: 'class', id: classes[0].id }) }, [view.kind, classes.length])
   return (
@@ -207,7 +210,7 @@ function Main(): React.JSX.Element {
       {view.kind === 'needs' && <NeedsPage />}
       {view.kind === 'settings' && <SettingsPage />}
       {view.kind === 'none' && (
-        <Empty icon={<BookOpen size={28} />} title="Your library is empty">Add a class from the sidebar and paste its student list. Then create the first test.</Empty>
+        <Empty icon={<BookOpen size={28} />} title="Your library is empty" action={<button type="button" className="btn" onClick={() => setTutorial(true)}><CircleHelp size={15} />Open the tutorial</button>}>Add a class from the sidebar and paste its student list. Then create the first test.</Empty>
       )}
       {newTest && <NewTest />}
       <Ask />
@@ -217,7 +220,7 @@ function Main(): React.JSX.Element {
 }
 
 function Shell(): React.JSX.Element {
-  const { settings, library, classes, loadScripts } = useApp()
+  const { settings, library, classes, loadScripts, tutorial } = useApp()
   // The Needs checking count and the amber dots need every test of the year.
   useEffect(() => { for (const t of library.tests) if (classes.some((c) => c.id === t.classId)) void loadScripts(t.id) }, [library.tests.length, classes.length])
 
@@ -229,6 +232,7 @@ function Shell(): React.JSX.Element {
         <div className="body">
           <Sidebar />
           <Main />
+          {tutorial && <Tutorial screens={(key) => <><Sidebar /><Main key={key} /></>} />}
         </div>
       )}
     </div>

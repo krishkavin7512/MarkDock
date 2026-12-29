@@ -29,13 +29,13 @@ export function structureJob(qp: JobImage[], ms: JobImage[]): ClaudeJob {
       type: 'object',
       properties: {
         paperTitle: { type: ['string', 'null'] }, paperCode: { type: ['string', 'null'] }, total: { type: ['number', 'null'] },
-        choiceNote: { type: ['string', 'null'] },
+        choiceNote: { type: ['string', 'null'] }, needsInsert: { type: 'array', items: { type: 'string' } },
         questions: { type: 'array', items: { type: 'object', properties: {
           id: { type: 'string' }, label: { type: 'string' }, max: { type: ['number', 'null'] }, essay: { type: 'boolean' }, prompt: { type: ['string', 'null'] },
           parts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, max: { type: ['number', 'null'] } }, required: ['id', 'label', 'max'] } }
         }, required: ['id', 'label', 'max', 'essay', 'prompt', 'parts'] } }
       },
-      required: ['paperTitle', 'paperCode', 'total', 'choiceNote', 'questions']
+      required: ['paperTitle', 'paperCode', 'total', 'choiceNote', 'needsInsert', 'questions']
     },
     prompt: [
       `These are an exam's question paper${ms.length ? ' and mark scheme' : ''}.`,
@@ -46,6 +46,7 @@ export function structureJob(qp: JobImage[], ms: JobImage[]): ClaudeJob {
       'Mark essay-type questions (extended writing such as an essay, letter, article, speech, story or composition) with essay = true and put the task in prompt.',
       'When the mark scheme splits a question\'s marks into assessment components instead of parts (for example 15 for Reading and 25 for Writing, or 16 for Content and Structure and 24 for Style and Accuracy), make each component a part: id = question id + a short lowercase code from the component\'s first letter ("1r", "1w", "2c", "2s"), label = the component\'s name, max = its marks.',
       'If candidates answer only some questions (for example "answer one question from Section B"), say so in choiceNote and use the per-question maximum.',
+      'needsInsert = ids of the questions that send candidates to a separate insert or reading booklet whose text is not printed on these pages; an empty list if none.',
       'Use null for any maximum you cannot find.'
     ].filter(Boolean).join('\n')
   }
@@ -64,12 +65,12 @@ export function classifyJob(thumbs: JobImage[]): ClaudeJob {
     images: thumbs,
     schema: { type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: {
       index: { type: 'integer' }, kind: { type: 'string', enum: ['first-page', 'answer', 'blank', 'question-paper', 'other'] },
-      studentName: { type: ['string', 'null'] }, upsideDown: { type: 'boolean' }, printedPage: { type: ['integer', 'null'] }
-    }, required: ['index', 'kind', 'studentName', 'upsideDown', 'printedPage'] } } }, required: ['pages'] },
+      studentName: { type: ['string', 'null'] }, upsideDown: { type: 'boolean' }, printedPage: { type: ['integer', 'null'] }, handwriting: { type: 'boolean' }
+    }, required: ['index', 'kind', 'studentName', 'upsideDown', 'printedPage', 'handwriting'] } } }, required: ['pages'] },
     prompt: [
       `These ${thumbs.length} small images are scanned pages of several students' answer scripts, in scan order: ${thumbs.map((t, i) => `${i + 1} = ${t.name}`).join(', ')}.`,
       'For each page give: its index (1-based, in the order listed); kind: "first-page" if it starts a student\'s script (a cover or first page with the candidate\'s name, or the first answer page where a name is written), "answer" for other written pages, "blank", "question-paper" for printed question pages, or "other";',
-      'studentName: the handwritten name if one appears on that page, else null; upsideDown: true if the page is upside down; printedPage: the page number printed on the booklet (not handwritten), else null.'
+      'studentName: the handwritten name if one appears on that page, else null; upsideDown: true if the page is upside down; printedPage: the page number printed on the booklet (not handwritten), else null; handwriting: true if the student wrote anything on the page, even a few faint lines, false if there is only printing or empty ruled lines.'
     ].join('\n')
   }
 }

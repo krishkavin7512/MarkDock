@@ -5,6 +5,7 @@ import { cleanError, useApp } from '../state'
 import { Boundaries, plural, Spinner } from '../components'
 import { QuestionsTable } from '../QuestionsTable'
 import { PAPER_NAME, readPapers, storePaper, toStructure, type PaperKind } from '../lib/papers'
+import { InsertNote, Waiting } from './Marking'
 import type { TestOps } from '../testOps'
 
 /** The papers, the questions and marks, and this test's grade boundaries. */
@@ -40,7 +41,7 @@ export function PaperTab({ ops }: { ops: TestOps }): React.JSX.Element {
       const r = await readPapers(test.id, test.questionPaper?.pages ?? 0, test.markScheme?.pages ?? 0)
       if (!r.ok) throw new Error(r.message)
       const next = toStructure(r.data)
-      await ops.patchTest({ structure: next, ...(r.data.paperCode && !test.paperCode ? { paperCode: r.data.paperCode } : {}) })
+      await ops.patchTest({ structure: next, needsInsert: r.data.needsInsert, ...(r.data.paperCode && !test.paperCode ? { paperCode: r.data.paperCode } : {}) })
       setEditing(false)
       toast(`Found ${plural(next.questions.length, 'question')}. Check them, then confirm.`, 'ok')
     } catch (e) { setReadError(cleanError(e)) } finally { setPaperReading(test.id, false) }
@@ -62,12 +63,14 @@ export function PaperTab({ ops }: { ops: TestOps }): React.JSX.Element {
         {!reading && unconfirmed && <div className="note a"><AlertTriangle size={15} /><div><b>Check the questions and marks Claude read, then confirm.</b> Until then the marks sheet uses them as they are.</div></div>}
         {!reading && learned && !unconfirmed && <div className="note"><Info size={15} /><div><b>No question paper.</b> These questions were learned from the scripts so far. Add the paper to check them.</div></div>}
 
+        <Waiting ops={ops} onPaper />
+        <InsertNote ops={ops} />
         <h3 className="sec" style={{ marginTop: 4 }}>Papers</h3>
         <div className="files">
-          {(['questionPaper', 'markScheme'] as const).map((k) => (
+          {(['questionPaper', 'markScheme', 'insert'] as const).map((k) => (
             <div key={k} className="frow">
               <FileText size={15} />
-              <div className="grow"><b>{PAPER_NAME[k]}</b><small>{test[k] ? `${PAPER_NAME[k]}.pdf · ${plural(test[k]!.pages, 'page')}` : 'Not added'}</small></div>
+              <div className="grow"><b>{PAPER_NAME[k]}</b><small>{test[k] ? `${PAPER_NAME[k]}.pdf · ${plural(test[k]!.pages, 'page')}` : k === 'insert' ? 'Not added. Only for papers with separate reading texts' : 'Not added'}</small></div>
               {test[k] && <button type="button" className="btn ghost" onClick={() => void window.markdock.openFile(test.id, test[k]!.file)}><ExternalLink size={15} />Open</button>}
               <button type="button" className="btn" disabled={!!busy || reading} onClick={() => void add(k)}>{busy === k ? <Spinner /> : test[k] ? null : <Upload size={15} />}{test[k] ? 'Replace' : 'Add'}</button>
             </div>

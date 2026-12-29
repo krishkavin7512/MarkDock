@@ -34,6 +34,8 @@ export async function exportTest(path: string, test: Test, cls: ClassRoom, scrip
     { header: 'Overall remarks', sub: '', width: 50, wrap: true, get: (sc) => sc.overallRemark || null }
   )
 
+  if (scripts.some((sc) => sc.byClaude)) cols.push({ header: 'Marked by', sub: '', width: 24, get: (sc) => (!sc.byClaude ? 'Teacher' : sc.reviewed ? 'Claude, checked' : 'Claude, not checked yet') })
+
   ws.columns = cols.map((c) => ({ width: c.width }))
   const h1 = ws.addRow(cols.map((c) => c.header))
   const h2 = ws.addRow(cols.map((c) => c.sub))
@@ -61,7 +63,7 @@ export async function exportTest(path: string, test: Test, cls: ClassRoom, scrip
       const cell = row.getCell(i + 1)
       cell.alignment = { vertical: 'top', wrapText: !!c.wrap, horizontal: c.wrap || i < 2 ? 'left' : 'center' }
       const m = c.key ? sc.marks[c.key] : undefined
-      if (m && m.confidence !== 'high' && m.source === 'read') cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE8B0' } }
+      if (m && ((m.confidence !== 'high' && m.source === 'read') || (m.confidence === 'low' && m.source === 'claude'))) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE8B0' } }
     })
   }
 

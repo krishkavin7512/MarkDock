@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Cloud, ExternalLink, Folder, Pencil, Plus, RefreshCw, Search, Users, X } from 'lucide-react'
+import { Check, Cloud, Download, Folder, Pencil, Plus, RefreshCw, Search, Users, X } from 'lucide-react'
 import { DEFAULT_BOUNDARIES } from '@shared/marks'
 import { addYearAndClasses } from '@shared/years'
 import type { ClaudeStatus, GradeBoundary } from '@shared/types'
@@ -19,7 +19,8 @@ export function Setup(): React.JSX.Element {
   const [step, setStep] = useState(0)
   const [claude, setClaude] = useState<ClaudeStatus | null>(null)
   const [checking, setChecking] = useState(false)
-  const [host, setHost] = useState(settings?.scannerHost ?? '192.168.1.14')
+  const [installing, setInstalling] = useState(false) // the installer's window has been opened: two at once clash
+  const [host, setHost] = useState(settings?.scannerHost ?? '')
   const [scanner, setScanner] = useState<{ ok: boolean; loaded?: boolean; message?: string } | null>(null)
   const [finding, setFinding] = useState(false)
   const [libraryDir, setLibraryDir] = useState(settings?.libraryDir ?? '')
@@ -32,7 +33,7 @@ export function Setup(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
 
   const checkClaude = async (): Promise<void> => {
-    setChecking(true)
+    setChecking(true); setInstalling(false)
     try { setClaude(await window.markdock.claudeStatus(true)) } finally { setChecking(false) }
   }
   const checkScanner = async (h = host): Promise<void> => {
@@ -42,11 +43,11 @@ export function Setup(): React.JSX.Element {
   }
   const find = async (): Promise<void> => {
     setFinding(true)
-    try { const f = await window.markdock.discoverScanners(); if (f[0]) { setHost(f[0].host); await checkScanner(f[0].host) } else toast('No printer found on this Wi-Fi.', 'warn', { sub: 'Is it switched on?' }) } finally { setFinding(false) }
+    try { const f = await window.markdock.discoverScanners(); if (f[0]) { setHost(f[0].host); await checkScanner(f[0].host) } else { toast('No printer found on this Wi-Fi.', 'warn', { sub: 'Is it switched on?' }); if (!host.trim()) setScanner({ ok: false }) } } finally { setFinding(false) }
   }
   useEffect(() => {
     if (step === 1 && !claude) void checkClaude()
-    if (step === 2 && !scanner) void checkScanner()
+    if (step === 2 && !scanner) void (host.trim() ? checkScanner() : find())
     if (step === 3) void window.markdock.cloudFolders().then(setClouds)
   }, [step])
 
@@ -83,12 +84,13 @@ export function Setup(): React.JSX.Element {
       {checking || !claude ? <Stat tone="spin">Looking for Claude Code…</Stat>
         : !claude.found ? <>
           <Stat tone="r"><span className="red">Claude Code isn’t installed on this laptop.</span></Stat>
-          <ol><li>Press Get Claude Code and follow the steps.</li><li>Come back here and press Check again.</li></ol>
-          <div className="row"><button type="button" className="btn pri" onClick={() => window.open('https://claude.com/claude-code')}><ExternalLink size={15} />Get Claude Code</button><button type="button" className="btn" onClick={() => void checkClaude()}><RefreshCw size={15} />Check again</button></div>
+          <p className="hint">The Claude desktop app isn’t enough: Claude Code is a separate, free program from Anthropic.</p>
+          <ol><li>Press Install Claude Code. A window opens and Anthropic’s installer runs in it.</li><li>When it has finished, close that window and press Check again. A warning about PATH doesn’t matter here.</li></ol>
+          <div className="row"><button type="button" className="btn pri" disabled={installing} onClick={() => { setInstalling(true); void window.markdock.claudeInstall() }}><Download size={15} />Install Claude Code</button><button type="button" className="btn" onClick={() => void checkClaude()}><RefreshCw size={15} />Check again</button></div>
         </>
         : !claude.signedIn ? <>
-          <Stat tone="a">Claude Code {claude.version} is installed but <span className="amb">signed out</span>.</Stat>
-          <p className="hint">A window opens for you to sign in with your Claude account. MarkDock never sees your password.</p>
+          <Stat tone="a">{claude.signedIn === false ? <>Claude Code {claude.version} is installed but <span className="amb">signed out</span>.</> : <>Claude Code {claude.version} is installed but <span className="amb">didn’t answer</span>.</>}</Stat>
+          <p className="hint">{claude.signedIn === false ? '' : 'Is the laptop connected to the internet? Press Check again. If that doesn’t help, sign in again. '}A window opens for you to sign in with your Claude account. MarkDock never sees your password.</p>
           <div className="row"><button type="button" className="btn pri" onClick={() => void window.markdock.claudeSignIn()}>Sign in to Claude</button><button type="button" className="btn" onClick={() => void checkClaude()}><RefreshCw size={15} />Check again</button></div>
         </>
         : <Stat tone="g">Claude Code {claude.version} · signed in with your Claude plan</Stat>}
@@ -106,8 +108,8 @@ export function Setup(): React.JSX.Element {
       {!scanner ? <Stat tone="spin">Asking the printer…</Stat>
         : scanner.ok ? <Stat tone="g">The printer answered{scanner.loaded ? ' · paper in the feeder' : ''}</Stat>
         : <>
-          <Stat tone="r" action={<button type="button" className="btn" onClick={() => void checkScanner()}><RefreshCw size={15} />Check again</button>}><span className="red">No printer answered at {host}.</span></Stat>
-          <ul><li>Is the printer switched on?</li><li>Are the printer and laptop on the same Wi-Fi?</li><li>Press Find printer to search the network for it.</li></ul>
+          <Stat tone="r" action={<button type="button" className="btn" onClick={() => void (host.trim() ? checkScanner() : find())}><RefreshCw size={15} />Check again</button>}><span className="red">{host.trim() ? `No printer answered at ${host}.` : 'No printer found yet.'}</span></Stat>
+          <ul><li>Is the printer switched on?</li><li>Are the printer and laptop on the same Wi-Fi?</li><li>Press Find printer to search the network for it.</li><li>Still nothing? Type the IPv4 address shown in the printer’s own network settings.</li></ul>
         </>}
       <p className="hint">You can also import scanned PDFs without the scanner.</p>
     </>
@@ -153,7 +155,7 @@ export function Setup(): React.JSX.Element {
     body = <>
       <h2>MarkDock is ready</h2>
       <p>Next, create your first test with its question paper and mark scheme, then scan the marked scripts.</p>
-      <Stat tone={claude?.signedIn ? 'g' : 'a'}>{claude?.signedIn ? 'Claude Code signed in' : 'Claude Code not signed in yet: sign in from Settings'}</Stat>
+      <Stat tone={claude?.signedIn ? 'g' : 'a'}>{claude?.signedIn ? 'Claude Code signed in' : claude?.found && claude.signedIn === null ? 'Claude Code didn’t answer: check it in Settings' : 'Claude Code not signed in yet: sign in from Settings'}</Stat>
       <Stat tone={scanner?.ok ? 'g' : 'a'}>{scanner?.ok ? 'Scanner found' : 'Scanner not found yet: you can import scanned PDFs meanwhile'}</Stat>
       <Stat tone={backupDir ? 'g' : 'a'}>{backupDir ? `Backup to ${clouds.find((c) => c.path === backupDir)?.label ?? backupDir}` : 'No backup folder yet'}</Stat>
       <Stat tone={allClasses.length ? 'g' : 'a'}>{allClasses.length ? `${plural(allClasses.length, 'class', 'classes')}, ${plural(students, 'student')}` : 'No classes yet: add them from the sidebar'}</Stat>
